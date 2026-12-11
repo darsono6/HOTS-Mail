@@ -1,0 +1,310 @@
+import os
+import sys
+import ctypes
+import traceback
+import faulthandler
+from pathlib import Path
+
+
+def _setup_error_log():
+    try:
+        log_dir = Path(os.environ.get("APPDATA", Path.home())) / "HOTS Mail"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        log_path = log_dir / "error.log"
+        # The launcher (.pyw) may have already opened this log, so don't reopen it.
+        # faulthandler must be enabled in either case.
+        if getattr(sys.stderr, "name", None) != str(log_path):
+            mode = "w" if log_path.exists() and log_path.stat().st_size > 1_000_000 else "a"
+            sys.stderr = open(log_path, mode, encoding="utf-8", buffering=1)
+            sys.stdout = sys.stderr
+        faulthandler.enable(file=sys.stderr, all_threads=True)
+    except Exception:
+        pass
+
+
+_setup_error_log()
+
+
+def _log_unhandled_exception(exc_type, exc_value, exc_tb):
+    try:
+        traceback.print_exception(exc_type, exc_value, exc_tb, file=sys.stderr)
+    except Exception:
+        pass
+
+sys.excepthook = _log_unhandled_exception
+
+
+def _set_app_user_model_id():
+    try:
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+            "Darsono.HOTSMail.1"
+        )
+    except Exception:
+        pass
+
+
+REG_KEY = r"Software\HOTS Mail"
+REG_VAL = "AppPasswordHash"
+
+def _reg_get_password() -> str:
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, REG_KEY) as k:
+            val, _ = winreg.QueryValueEx(k, REG_VAL)
+            if val:
+                return val
+    except FileNotFoundError:
+        pass
+    except Exception as e:
+        print(f"_reg_get_password: cannot read the password hash: {e!r}", flush=True)
+
+    return ""
+
+def _reg_set_password(hash_value: str) -> bool:
+    try:
+        import winreg
+        if hash_value:
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, REG_KEY) as k:
+                winreg.SetValueEx(k, REG_VAL, 0, winreg.REG_SZ, hash_value)
+        else:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, REG_KEY,
+                                0, winreg.KEY_SET_VALUE) as k:
+                winreg.DeleteValue(k, REG_VAL)
+        return True
+    except Exception:
+        return False
+
+
+def _resource_path(name: str) -> str:
+    from .resource_utils import resource_path
+    return resource_path(name)
+
+
+def _make_splash():
+    from PySide6.QtWidgets import QSplashScreen, QApplication
+    from PySide6.QtGui import QPixmap
+    from PySide6.QtCore import Qt
+
+    path = _resource_path("graphic/logo1.png")
+    if not os.path.exists(path):
+        return None
+    pix = QPixmap(path)
+    if pix.isNull():
+        return None
+
+    splash = QSplashScreen(pix, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
+    splash.setAttribute(Qt.WA_TranslucentBackground)
+    splash.setWindowOpacity(0.0)
+
+    screen = QApplication.primaryScreen()
+    geo = screen.availableGeometry() if screen else None
+    if geo is not None:
+        splash.move(geo.center().x() - pix.width() // 2,
+                    geo.center().y() - pix.height() // 2)
+    return splash
+
+
+def _fade_splash(app, splash, start: float, end: float, duration_ms: int):
+    from PySide6.QtCore import QPropertyAnimation, QEventLoop
+
+    anim = QPropertyAnimation(splash, b"windowOpacity")
+    anim.setStartValue(start)
+    anim.setEndValue(end)
+    anim.setDuration(duration_ms)
+
+    loop = QEventLoop()
+    anim.finished.connect(loop.quit)
+    anim.start()
+    loop.exec()
+
+
+def main():
+    try:
+        _set_app_user_model_id()
+        _run()
+    except SystemExit:
+        raise
+    except Exception:
+        tb = traceback.format_exc()
+        print(tb, flush=True)
+        _show_crash(tb)
+        sys.exit(1)
+
+
+def _run():
+    password_hash = _reg_get_password()
+
+    try:
+        from .constants import load_settings
+        from .i18n import set_lang, pick_lang
+        _s = load_settings()
+        set_lang(pick_lang(_s))
+    except Exception:
+        pass
+
+    from PySide6.QtWidgets import QApplication
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QIcon
+    from .widgets_qt import apply_global_style, NoScrollbarContextMenuFilter
+
+    QApplication.setHighDpiScaleFactorRoundingPolicy(
+        Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
+    )
+
+    from . import mail_web
+    mail_web.prepare()
+    QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
+
+    app = QApplication(sys.argv)
+    app.setApplicationName("HOTS Mail")
+    app.setQuitOnLastWindowClosed(False)
+
+    from . import bg_tasks
+    app.aboutToQuit.connect(bg_tasks.begin_shutdown_and_wait)
+
+    app._no_sb_ctx_filter = NoScrollbarContextMenuFilter(app)
+    app.installEventFilter(app._no_sb_ctx_filter)
+
+    _icon_path = _resource_path("graphic/logo.ico")
+    _icon = QIcon(_icon_path) if os.path.exists(_icon_path) else QIcon()
+    if not _icon.isNull():
+        app.setWindowIcon(_icon)
+
+    apply_global_style(app)
+
+    try:
+        from . import mailto
+        mailto.refresh_eml_icon()
+    except Exception:
+        pass
+
+    try:
+        from . import autostart
+        if autostart.is_enabled():
+            autostart.set_enabled(True)
+    except Exception:
+        pass
+
+    from PySide6.QtWidgets import QSystemTrayIcon
+    tray_start = "--tray" in sys.argv[1:]
+    if tray_start:
+        import time
+        deadline = time.monotonic() + 60
+        while not QSystemTrayIcon.isSystemTrayAvailable() and time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.5)
+        tray_start = QSystemTrayIcon.isSystemTrayAvailable()
+
+    splash = _make_splash()
+
+    def _show_splash_fadein():
+        if splash is not None:
+            splash.setWindowOpacity(0.0)
+            splash.show()
+            app.processEvents()
+            _fade_splash(app, splash, 0.0, 1.0, 350)
+
+    def _before_show(proceed):
+        if splash is None:
+            proceed()
+            return
+        from PySide6.QtCore import QPropertyAnimation
+        anim = QPropertyAnimation(splash, b"windowOpacity", splash)
+        anim.setStartValue(splash.windowOpacity())
+        anim.setEndValue(0.0)
+        anim.setDuration(300)
+
+        def _gone():
+            splash.close()
+            proceed()
+
+        anim.finished.connect(_gone)
+        splash._fade_out = anim
+        anim.start()
+
+    def _launch():
+        if not tray_start:
+            _show_splash_fadein()
+
+        from .app import MailWindow
+        win = MailWindow(on_before_show=None if tray_start else _before_show,
+                         start_hidden=tray_start, locked=tray_start and bool(password_hash))
+        if not _icon.isNull():
+            win.setWindowIcon(_icon)
+        app.setQuitOnLastWindowClosed(not tray_start)
+
+    def _launch_after_prompt():
+        try:
+            _launch()
+        except Exception:
+            tb = traceback.format_exc()
+            print(tb, flush=True)
+            if splash is not None:
+                splash.close()
+            _show_crash(tb)
+            app.exit(1)
+
+    if password_hash and not tray_start:
+        from .dialogs import PasswordPromptDialog
+        dlg = PasswordPromptDialog(None, password_hash,
+                                   on_success=_launch_after_prompt, on_cancel=app.quit,
+                                   save_hash=_reg_set_password)
+        dlg.show()
+    else:
+        _launch()
+
+    exit_code = app.exec()
+
+    try:
+        _app_instance = QApplication.instance()
+        if _app_instance is not None:
+            for _w in list(_app_instance.topLevelWidgets()):
+                try:
+                    _w.close()
+                    _w.deleteLater()
+                except Exception:
+                    pass
+            for _ in range(3):
+                _app_instance.processEvents()
+    except Exception:
+        pass
+
+    sys.exit(exit_code)
+
+
+def _crash_texts(tb: str, log_path):
+    try:
+        from .constants import load_settings
+        from .i18n import T, set_lang, pick_lang
+        set_lang(pick_lang(load_settings()))
+        return (T("startup_failed_title", app="HOTS Mail"), T("startup_failed_msg"),
+                T("startup_failed_details", details=tb.strip().splitlines()[-1][:300], path=log_path))
+    except Exception:
+        return ("HOTS Mail — Startup Error", "The program failed to start.",
+                f"Error details:\n{tb.strip().splitlines()[-1][:300]}\n\nFull log: {log_path}")
+
+
+def _show_crash(tb: str):
+    try:
+        from PySide6.QtWidgets import QApplication, QMessageBox
+        QApplication.instance() or QApplication(sys.argv)
+        log_path = Path(os.environ.get("APPDATA", Path.home())) / "HOTS Mail" / "error.log"
+        title, text, details = _crash_texts(tb, log_path)
+        try:
+            from .widgets_qt import HOTSDialog
+            HOTSDialog.error(None, title, f"{text}\n\n{details}")
+            return
+        except Exception:
+            pass
+        msg = QMessageBox()
+        msg.setWindowTitle(title)
+        msg.setIcon(QMessageBox.Critical)
+        msg.setText(text)
+        msg.setInformativeText(details)
+        msg.exec()
+    except Exception:
+        pass
+
+
+if __name__ == "__main__":
+    main()

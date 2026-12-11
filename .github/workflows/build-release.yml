@@ -1,0 +1,81 @@
+name: Build and Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install nuitka==4.2.2
+          pip install -r requirements.txt
+
+      - name: Read the program version
+        run: |
+          $match = Select-String -Path "hots_mail/dialogs/_about_shared.py" -Pattern '^APP_VERSION\s*=\s*"([^"]+)"'
+          if (-not $match) { throw "APP_VERSION not found in hots_mail/dialogs/_about_shared.py" }
+          $parts = @($match.Matches[0].Groups[1].Value.Split('.'))
+          while ($parts.Count -lt 4) { $parts += '0' }
+          "FILE_VERSION=$($parts[0..3] -join '.')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Build with Nuitka
+        run: |
+          python -m nuitka --standalone --assume-yes-for-downloads --msvc=latest --windows-console-mode=disable `
+            --windows-icon-from-ico="icon.ico" `
+            --output-filename="HOTS Mail.exe" `
+            --output-dir=dist `
+            --company-name="Darsono" `
+            --product-name="HOTS Mail" `
+            --file-description="HOTS Mail" `
+            --file-version=$env:FILE_VERSION `
+            --product-version=$env:FILE_VERSION `
+            --include-data-dir="hots_mail/graphic=graphic" `
+            --include-data-dir="hots_mail/dictionaries=dictionaries" `
+            --include-package-data=certifi `
+            --include-module=keyring.backends.Windows `
+            --include-package=win32ctypes `
+            --include-package=spylls `
+            --enable-plugin=pyside6 `
+            --nofollow-import-to=PIL `
+            --nofollow-import-to=scipy `
+            --nofollow-import-to=colorthief `
+            hots_mail_launcher.pyw
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y
+
+      - name: Build installer with Inno Setup
+        run: iscc setup.iss
+
+      - name: Check the installer exists
+        run: |
+          if (-not (Test-Path "Output/HOTS_Mail_setup.exe")) { throw "Output/HOTS_Mail_setup.exe was not created" }
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: Output/*.exe
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: Output/*.exe

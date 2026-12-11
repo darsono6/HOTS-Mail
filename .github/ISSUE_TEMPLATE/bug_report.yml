@@ -1,0 +1,86 @@
+name: Bug report
+description: Something does not work the way it should
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. **Please do not paste passwords, tokens or the content of private mail.**
+        For a security problem, do **not** use this form. See [SECURITY.md](https://github.com/darsono6/HOTS-Mail/blob/main/SECURITY.md).
+
+        **Cannot sign in to Gmail?** Google still shows a "has not verified this app" warning. Please read
+        [Signing in to Gmail](https://github.com/darsono6/HOTS-Mail#signing-in-to-gmail) first. It also explains the app-password alternative.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Describe the problem. A screenshot helps (hide anything private).
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. See ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect instead?
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: HOTS Mail version
+      description: You find it in About.
+      placeholder: "1.0"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 23H2
+    validations:
+      required: true
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Which kind of account is it about?
+      options:
+        - Gmail (Google sign-in)
+        - Gmail (app password)
+        - Outlook / Hotmail / Live (Microsoft sign-in)
+        - iCloud
+        - Yahoo / AOL
+        - GMX
+        - WP / O2 / Interia / Onet
+        - Other IMAP/SMTP
+        - Not about one account
+    validations:
+      required: false
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: |
+        In the app open **About → Copy diagnostics** and paste the result here. Your user name and computer name
+        are replaced. The log may contain names of servers or domains from error messages, so have a look first.
+      render: text
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I use the latest version
+          required: false
+        - label: I removed passwords, tokens and private mail content from this report
+          required: true

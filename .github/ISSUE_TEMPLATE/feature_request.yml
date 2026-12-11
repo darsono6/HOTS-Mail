@@ -1,0 +1,25 @@
+name: Feature request
+description: An idea for something HOTS Mail could do
+title: "[Idea] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like HOTS Mail to do?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would it help you?
+      description: What are you trying to do, and what is hard about it today?
+    validations:
+      required: false
+  - type: textarea
+    id: privacy
+    attributes:
+      label: Does it need the program to connect somewhere new?
+      description: HOTS Mail keeps its list of connections short (see Privacy in the README). If your idea needs a new one, please say which.
+    validations:
+      required: false
