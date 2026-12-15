@@ -1,5 +1,4 @@
 import faulthandler
-import math
 import os
 import re
 import sys

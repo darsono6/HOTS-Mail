@@ -92,7 +92,7 @@ QToolButton#hotsToolBtn:disabled {{ background-color: transparent; }}
 
 class IconWidget(QWidget):
     def __init__(self, icon=None, parent: Optional[QWidget] = None):
-        if isinstance(icon, QWidget) and parent is None:  # IconWidget(parent)
+        if isinstance(icon, QWidget) and parent is None:
             parent, icon = icon, None
         super().__init__(parent)
         self._icon = icon
@@ -121,7 +121,7 @@ class IconWidget(QWidget):
 
 class TransparentToolButton(QToolButton):
     def __init__(self, icon=None, parent: Optional[QWidget] = None):
-        if isinstance(icon, QWidget) and parent is None:  # TransparentToolButton(parent)
+        if isinstance(icon, QWidget) and parent is None:
             parent, icon = icon, None
         super().__init__(parent)
         self.setObjectName("hotsToolBtn")
@@ -281,7 +281,7 @@ class InfoBanner(QFrame):
     MARGIN_TOP = 24
     SPACING = 16
     SLIDE_PX = 16
-    _stacks = weakref.WeakKeyDictionary()      # parent -> [bars in add order]
+    _stacks = weakref.WeakKeyDictionary()
 
     def __init__(self, kind: str, title: str, content: str, parent: QWidget,
                  orient=Qt.Horizontal, closable: bool = True, duration: int = -1):

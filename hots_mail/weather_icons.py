@@ -291,7 +291,6 @@ _unpacked: dict = {}
 
 
 def data(kind: str) -> bytes:
-    """The SVG file of a picture (an unknown kind gives a cloud)."""
     kind = kind if kind in _PACKED else "cloud"
     found = _unpacked.get(kind)
     if found is None:

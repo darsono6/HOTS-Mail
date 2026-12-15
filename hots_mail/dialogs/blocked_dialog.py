@@ -1,4 +1,3 @@
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QAbstractItemView, QHBoxLayout, QLabel, QListWidget
 
 from ..constants import DARK, load_blocked_senders, save_blocked_senders

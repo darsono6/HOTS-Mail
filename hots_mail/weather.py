@@ -19,7 +19,6 @@ def _get(url: str) -> dict:
 
 
 def kind(code: int, is_day: bool) -> str:
-    """Which picture (see weather_icons) shows a WMO weather code."""
     if code == 0:
         return "sun" if is_day else "moon"
     if code in (1, 2):
@@ -29,7 +28,7 @@ def kind(code: int, is_day: bool) -> str:
     if code in (45, 48):
         return "fog"
     if code in (56, 57, 66, 67):
-        return "sleet"                  # freezing drizzle / freezing rain
+        return "sleet"
     if 51 <= code <= 55:
         return "drizzle"
     if 61 <= code <= 65 or 80 <= code <= 82:
@@ -42,7 +41,6 @@ def kind(code: int, is_day: bool) -> str:
 
 
 def _num(values, index: int):
-    """values[index] rounded, or None when the API did not give it."""
     try:
         value = values[index]
     except (TypeError, IndexError, KeyError):

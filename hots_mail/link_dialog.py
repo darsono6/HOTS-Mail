@@ -27,8 +27,6 @@ class _Elided(QLabel):
 
 
 class LinkDialog(HOTSDialog):
-    """Asks before a link from a mail is opened: the real site stands out, the long rest of the address is shortened."""
-
     def __init__(self, parent, url: QUrl, host: str, warnings: list, notes: list = ()):
         super().__init__(parent, T("reader_link_title"), min_width=480, min_height=180)
         self._text = url.toString()

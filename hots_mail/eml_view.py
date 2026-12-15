@@ -83,7 +83,7 @@ class EmlWindow(FramelessWindow):
 
     def __init__(self, raw: bytes, saveable: bool = False, cascade: int = 0, path: str = ""):
         super().__init__()
-        self._path = path               # the file this window was opened from ("" for a mail taken from an attachment)
+        self._path = path
         self.setAttribute(Qt.WA_DeleteOnClose)
         # closing the last mail window must not end the program while the main window sits in the tray
         self.setAttribute(Qt.WA_QuitOnClose, False)
@@ -139,7 +139,6 @@ class EmlWindow(FramelessWindow):
             btn.clicked.connect(lambda _c=False, n=name: self.compose_requested.emit(n, self._row, self._body))
             return btn
 
-        # the same layout as in the new message: the buttons on the left, the hint on the right
         lay.addWidget(compose_button("reply", FIF.RETURN, "mail_reply"))
         lay.addWidget(compose_button("reply_all", FIF.REPLY_ALL, "mail_reply_all"))
         lay.addWidget(compose_button("forward", FIF.SHARE, "mail_forward"))

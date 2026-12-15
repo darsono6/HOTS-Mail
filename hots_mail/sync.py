@@ -18,7 +18,7 @@ from . import accounts, db, imap_session
 from .bg_tasks import is_shutting_down
 from .constants import load_blocked_senders, load_sender_categories, load_settings, prefetch_days, setting_flag
 from . import log as _log
-from .folders import INBOX, quote, parse_list
+from .folders import INBOX, decode_utf7, quote, parse_list
 
 log = _log.get("sync")
 WINDOW = 200                    # messages per page (and how many are shown first on a new folder)
@@ -234,7 +234,6 @@ def _stopping() -> bool:
 
 
 def _fill_history(imap, conn, folder: str, older: list):
-    """Downloads the next chunk of older headers, newest first. A failed request puts its UIDs back."""
     done = 0
     while older and done < _BACKFILL_CHUNK and not _stopping():
         batch = older[-_BATCH:]
@@ -265,7 +264,6 @@ def _fetch_sizes(imap, uids: list) -> dict:
 
 
 def _index_text(raw: bytes) -> str:
-    """The readable text of a message plus its attachment names, for the search index."""
     try:
         msg = message_from_bytes(raw, policy=policy.default)
         part = msg.get_body(preferencelist=("plain", "html"))
@@ -301,7 +299,7 @@ def _index_bodies(imap, conn, folder: str):
         return None
     if db.folder_role(conn, folder) in _NO_INDEX_ROLES:
         return None
-    db.index_from_bodies(conn, folder)      # opened and prefetched mails are already here, nothing to download
+    db.index_from_bodies(conn, folder)
     deadline = time.monotonic() + _INDEX_BUDGET_SECONDS
     while time.monotonic() < deadline and not _stopping():
         uids = db.unindexed_uids(conn, folder, _INDEX_BATCH)
@@ -368,7 +366,7 @@ def _sync_folder_locked(imap, account: str, folder: str, index: bool) -> tuple:
             repair = _repair.pop(key, None)
         if repair:
             try:
-                _fetch_rows(imap, conn, folder, sorted(repair))      # those that no longer exist simply do not come back
+                _fetch_rows(imap, conn, folder, sorted(repair))
             except Exception:
                 schedule_repair(account, folder, list(repair))
                 raise
@@ -384,7 +382,7 @@ def _sync_folder_locked(imap, account: str, folder: str, index: bool) -> tuple:
             _full_check[key] = now
 
         older = _older.get(key)
-        if older is None:       # after a restart: what is still missing below the oldest stored message
+        if older is None:
             low = db.lowest_uid(conn, folder)
             older = []
             if low > 1:
@@ -404,7 +402,7 @@ def _sync_folder_locked(imap, account: str, folder: str, index: bool) -> tuple:
                     log.info("Downloading %d message(s) missing from %s", len(gap), folder)
                     _fetch_rows(imap, conn, folder, gap[-WINDOW:])
         progress = (db.stored_count(conn, folder), exists) if older else None
-        indexing = None if (older or not index) else _index_bodies(imap, conn, folder)     # headers first, then the text
+        indexing = None if (older or not index) else _index_bodies(imap, conn, folder)
     finally:
         conn.close()
     return new_rows, first_run, progress, indexing
@@ -433,7 +431,7 @@ def _send_to_junk(acc: accounts.Account, password: str, uids: list):
         db.delete_messages(conn, INBOX, uids)
     finally:
         conn.close()
-    log.info("Moved %d message(s) from blocked senders to %s", len(uids), junk)
+    log.info("Moved %d message(s) from blocked senders to %s", len(uids), decode_utf7(junk))
 
 
 def _move_blocked(acc: accounts.Account, password: str, rows: list) -> set:
@@ -474,7 +472,7 @@ def sync_folders(acc: accounts.Account, password: str, folders: list, index: boo
         with _repair_guard:
             repairs = [f for (a, f) in _repair if a == acc.email]
         for folder in dict.fromkeys([*folders, *repairs]):
-            if _stopping() and folder != INBOX:      # a step-aside request ends a background pass between folders
+            if _stopping() and folder != INBOX:
                 break
             if folder in known:
                 rows, initial, progress, indexed = _sync_folder(imap, acc.email, folder, index)
@@ -487,7 +485,7 @@ def sync_folders(acc: accounts.Account, password: str, folders: list, index: boo
                     indexing[folder] = indexed
             else:
                 with _repair_guard:
-                    _repair.pop((acc.email, folder), None)      # the folder no longer exists: nothing to repair
+                    _repair.pop((acc.email, folder), None)
         return {"inbox_new": inbox_new, "more": more, "indexing": indexing, "stopped": _stopping()}
     finally:
         try:
@@ -521,7 +519,6 @@ _INLINE_TOTAL = 12_000_000
 
 
 def _inline_images(msg, html: str) -> str:
-    """Embeds cid: images (logos, signatures) as data URIs so they can be shown offline."""
     if "cid:" not in html.lower():
         return html
     found = {}
@@ -563,10 +560,10 @@ def _attachment_parts(msg) -> list:
                 visit(sub)
             return
         if kind in _BODY_TEXT and not part.get_filename() and not part.is_attachment():
-            return   # more of the message text, not a file
+            return
         cid = str(part.get("Content-ID") or "").strip().strip("<>").lower()
         if cid and part.get_content_maintype() == "image" and not part.is_attachment() and f"cid:{cid}" in html:
-            return   # a logo or signature picture shown inside the message
+            return
         found.append(part)
 
     visit(msg)
@@ -608,13 +605,13 @@ def _attachment_name(part) -> str:
 
 def _attachment_bytes(part) -> bytes:
     if part.get_content_type() == "message/rfc822" and part.is_multipart():
-        inner = part.get_payload(0)   # the attached message itself, without the outer MIME headers
+        inner = part.get_payload(0)
         return inner.as_bytes(policy=inner.policy.clone(utf8=True))   # utf8 keeps 8-bit headers as they were
     payload = part.get_payload(decode=True)
     return payload if payload is not None else part.as_bytes()
 
 
-_LIGHT_MIN_BYTES = 1_500_000    # smaller messages are simply downloaded whole
+_LIGHT_MIN_BYTES = 1_500_000
 _LIGHT_PART_MAX = 5_000_000
 
 
@@ -698,7 +695,6 @@ def _bs_tree(node: list, prefix: str) -> dict:
 
 
 def _bs_wanted(tree: dict, found: list, budget: list):
-    """The numbers of the parts worth downloading: the message text and small pictures shown inside it."""
     if tree["multi"]:
         for kid in tree["kids"]:
             _bs_wanted(kid, found, budget)
@@ -851,7 +847,7 @@ def fetch_body(acc: accounts.Account, password: str, folder: str, uid: int, mark
             try:
                 raw = _fetch_light(imap, uid, mark_seen)
             except (ValueError, IndexError, KeyError, TypeError, AttributeError):
-                pass        # an unusual structure: the whole message is downloaded instead
+                pass
         return raw if raw is not None else _fetch_raw(imap, uid, mark_seen)
 
     raw = imap_session.get(acc, password).run(folder, load)
@@ -914,10 +910,9 @@ def _prefetch_folder(acc: accounts.Account, password: str, folder: str, since_ts
                 return fetched, True
             size = sizes.get(uid)
             if size is None:
-                skipped.add(uid)        # already gone from the server
+                skipped.add(uid)
                 continue
             try:
-                # a big message (attachments) is fetched "light": the text and the names of the attachments only
                 fetch_body(acc, password, folder, uid, mark_seen=False, check_size=size > _PREFETCH_MAX_BYTES)
                 fetched += 1
                 failures = 0
@@ -926,7 +921,7 @@ def _prefetch_folder(acc: accounts.Account, password: str, folder: str, since_ts
                 skipped.add(uid)
                 failures += 1
                 _log.failure(log, f"Background download of {folder}/{uid} failed", e)
-                if failures >= 3:       # most likely the connection, try again on the next synchronisation
+                if failures >= 3:
                     return fetched, False
 
 
@@ -961,8 +956,8 @@ def prefetch_bodies(acc: accounts.Account, password: str) -> tuple:
     return fetched, more
 
 
-_CHUNK_FIRST = 262_144       # the first piece is small, so the progress shows at once...
-_CHUNK_MAX = 1_048_576      # ...and the pieces grow, but not much: the progress moves in steps of one piece
+_CHUNK_FIRST = 262_144
+_CHUNK_MAX = 1_048_576
 _targets = {}               # (account, folder, uid, index) -> where the attachment lives, kept for the next time
 
 
@@ -1043,7 +1038,7 @@ def save_attachment(acc: accounts.Account, password: str, folder: str, uid: int,
                 target = imap_session.get(acc, password, "attachments").run(
                     folder, lambda imap: _attachment_target(imap, uid, index))
             except (ValueError, IndexError, KeyError, TypeError, AttributeError):
-                target = None       # an unusual structure: the whole message is downloaded instead
+                target = None
             if target is not None:
                 if len(_targets) >= 200:
                     _targets.pop(next(iter(_targets)))
@@ -1109,7 +1104,7 @@ class BodyWorker(QThread):
         try:
             fetch_body(self.acc, self._password, self.folder, self.uid, self.mark_seen)
             self.loaded.emit(self.uid)
-        except MessageGone as e:
+        except MessageGone:
             log.info("Message %s/%s is no longer on the server (moved or deleted there)", self.folder, self.uid)
             self.gone.emit(self.uid)
         except Exception as e:
@@ -1133,7 +1128,7 @@ class SyncWorker(QThread):
         try:
             self.finished_ok.emit(sync_folders(self.acc, self._password, self.folders))
         except Exception as e:
-            if not is_shutting_down():      # closing the program cuts the connections on purpose
+            if not is_shutting_down():
                 _log.failure(log, "Synchronization failed", e)
             self.failed.emit(_log.explain(e))
             return
@@ -1199,7 +1194,7 @@ def _expunge(imap, ids: str):
             imap.uid("STORE", ",".join(others), "+FLAGS", "(\\Deleted)")
 
 
-_ACTION_CHUNK = 500      # keeps every IMAP command line a sensible length
+_ACTION_CHUNK = 500
 
 
 def _copy(imap, ids: str, target: str):
@@ -1212,7 +1207,7 @@ def _copy(imap, ids: str, target: str):
             return
         reason = " ".join(d.decode("utf-8", "replace") if isinstance(d, bytes) else str(d) for d in (data or []) if d)
         if attempt == 0:
-            log.warning("COPY to %s refused (%s), retrying", target, reason or typ)
+            log.warning("COPY to %s refused (%s), retrying", decode_utf7(target), reason or typ)
             time.sleep(1.5)
     raise ValueError(f"Copy to {target} failed: {reason or typ}")
 
@@ -1243,8 +1238,6 @@ def perform_action(acc: accounts.Account, password: str, folder: str, uids: list
 
 
 class FreeSpaceWorker(QThread):
-    """Deletes the stored texts and pictures of one account and shrinks its database (a big file takes a while)."""
-
     def __init__(self, email: str, parent=None):
         super().__init__(parent)
         self.email = email

@@ -6,7 +6,7 @@ from html import escape
 _URL = re.compile(r"(?<![\w@.])(?:https?://|www\.(?=[\w-]+\.\w))[^\s<>\"]+", re.I)
 _VALID = re.compile(r"(?:https?://|www\.)[^\s/?#]", re.I)
 _ENTITY_CUT = re.compile(r"&(?:quot|lt|gt|nbsp|apos|#34|#39|#160);")
-_ENTITY_END = re.compile(r"&#?\w{1,12};$")      # looked for in the last few characters only
+_ENTITY_END = re.compile(r"&#?\w{1,12};$")
 _TRAIL = ".,;:!?'\u2019\u201d"
 _CLOSERS = {")": "(", "]": "[", "}": "{"}
 _LT = re.compile(r"<")
@@ -54,7 +54,6 @@ def _link_text(text: str, escaped: bool) -> str:
 
 
 def find_urls(text: str):
-    """(start, end, url) of every web address in a line of plain text."""
     for m in _URL.finditer(text):
         url = _trim(m.group(0), False)
         if _VALID.match(url):
@@ -62,7 +61,6 @@ def find_urls(text: str):
 
 
 def linkify_text(text: str) -> str:
-    """Plain text -> escaped HTML in which every web address is a link."""
     return _link_text(text, False)
 
 
@@ -77,7 +75,7 @@ def _pieces(html: str) -> list:
         if comments and html.startswith("<!--", start):
             end = html.find("-->", start + 4)
             if end < 0:
-                comments = False        # no later comment can end either
+                comments = False
             else:
                 out += [html[pos:start], html[start:end + 3]]
                 pos = end + 3
@@ -91,7 +89,6 @@ def _pieces(html: str) -> list:
 
 
 def linkify_html(html: str) -> str:
-    """Wraps web addresses written as plain text in an HTML page; existing links, styles and attributes stay as they are."""
     low = html.lower()
     if "http" not in low and "www." not in low:
         return html

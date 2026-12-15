@@ -5,7 +5,6 @@ _BUSY, _D3D_FULL_SCREEN, _PRESENTATION = 2, 3, 4     # QUERY_USER_NOTIFICATION_S
 
 
 def fullscreen_app_active() -> bool:
-    """Same signal Windows uses to hold back its own toasts; False when it cannot be asked."""
     try:
         state = ctypes.c_int()
         if ctypes.windll.shell32.SHQueryUserNotificationState(ctypes.byref(state)) != 0:

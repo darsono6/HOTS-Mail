@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (
     QGraphicsOpacityEffect, QLineEdit, QSizePolicy,
 )
 from PySide6.QtCore import Qt, QRectF, QRegularExpression, QSize, QTimer, Signal
-from PySide6.QtGui import QColor, QPainter, QPen, QRegularExpressionValidator
+from PySide6.QtGui import QColor, QConicalGradient, QPainter, QPen, QRegularExpressionValidator
 
 from .. import accounts, autostart, db, mailto, sender_icons, sounds
 from ..contact_photo import refresh_account_avatars
@@ -16,7 +16,7 @@ from ..ui_parts import IconWidget
 from ..constants import (
     DARK, ACCENT_PRESETS_DARK, ACCENT_PRESETS_LIGHT, ACRYLIC_SUPPORTED, DEFAULT_EFFECTS, DEFAULT_MATERIAL,
     DEFAULT_TRANSPARENCY, EFFECTS, MATERIAL, accent_rgba, clamp_transparency, saved_glow, valid_accent,
-    valid_material, valid_theme, load_settings, save_settings, updates_on_startup, setting_flag,
+    valid_material, valid_theme, clamp_hue, set_custom_accent, load_settings, save_settings, updates_on_startup, setting_flag,
     undo_send_seconds, UNDO_SEND_CHOICES, PREFETCH_DAYS_CHOICES, prefetch_days, USER_WALLPAPER_DIR, WALLPAPER_MINUTES_CHOICES, wallpaper_minutes, AFTER_REMOVE_CHOICES,
 )
 from ..widgets_qt import (
@@ -42,11 +42,11 @@ _ACCENT_LABEL_KEYS = {
     "blue": "acc_blue",
     "teal": "acc_teal",
     "graphite": "acc_graphite",
+    "custom": "acc_custom",
 }
 
 
 def _title_label(text: str) -> Elided:
-    # Elided: a long name ends with an ellipsis; it does not widen the card beyond the window
     lbl = Elided(text)
     lbl.setStyleSheet(f"color: {DARK['fg']}; font-size: 12pt; background: transparent; border: none;")
     return lbl
@@ -68,7 +68,6 @@ def _human_size(n: int) -> str:
 
 
 def _one_line_desc(text: str) -> Elided:
-    """For texts that cannot be wrapped (an e-mail address, a server name): too long ones end with an ellipsis."""
     lbl = Elided()
     lbl.set_full(text)
     lbl.setStyleSheet(f"color: {DARK['fg2']}; font-size: 8pt; background: transparent; border: none;")
@@ -149,13 +148,13 @@ def _parse_time(text: str):
 
 
 class _TimeField(QLineEdit):
-    """A small HH:MM field; anything that is not a valid time falls back to the last saved value."""
-
     committed = Signal(str)
 
     def __init__(self, value: str):
         super().__init__(value)
         self._value = value
+        self._edited = False
+        self.textEdited.connect(lambda _text: setattr(self, "_edited", True))
         self.setFixedSize(76, 34)
         self.setMaxLength(5)
         self.setAlignment(Qt.AlignCenter)
@@ -170,15 +169,17 @@ class _TimeField(QLineEdit):
 
     def _commit(self):
         parsed = _parse_time(self.text())
-        if parsed is not None and parsed != self._value:
+        if parsed is not None and (parsed != self._value or self._edited):
             self._value = parsed
             self.committed.emit(parsed)
+        self._edited = False
         self.setText(self._value)
 
 
 class _Swatch(QPushButton):
-    def __init__(self):
+    def __init__(self, rainbow: bool = False):
         super().__init__()
+        self._rainbow = rainbow
         self._color = QColor("#888888")
         self._selected = False
         self._hover = False
@@ -213,7 +214,12 @@ class _Swatch(QPushButton):
         p.setBrush(bg)
         p.drawRoundedRect(rect, 6, 6)
         p.setPen(Qt.NoPen)
-        p.setBrush(self._color)
+        brush = self._color
+        if self._rainbow:
+            brush = QConicalGradient(rect.center(), 90)
+            for i in range(7):
+                brush.setColorAt(i / 6, QColor.fromHsv(i * 60 % 360, 200, 230))
+        p.setBrush(brush)
         radius = 7.0 if self._selected else 5.5
         p.drawEllipse(rect.center(), radius, radius)
         p.end()
@@ -370,7 +376,7 @@ class OptionsPage(HOTSPage):
         self._on_account_clear = on_account_clear
         self._on_account_free = on_account_free
         self._on_account_remove = on_account_remove
-        self._accounts_state = None      # what the account cards show now: they are rebuilt only when it changes
+        self._accounts_state = None
         self._build(on_about, on_support)
 
     def refresh_content(self):
@@ -736,10 +742,43 @@ class OptionsPage(HOTSPage):
         get_checker().refresh()
         self._refresh_spell_status()
 
+    def _build_hue_row(self) -> QWidget:
+        self._hue_row = _transparent_panel()
+        row = QHBoxLayout(self._hue_row)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(12)
+        row.addWidget(_row_label(T("app_hue_label")))
+        self._hue_slider = QSlider(Qt.Horizontal)
+        self._hue_slider.setRange(0, 359)
+        self._hue_slider.setValue(self._ap["accent_hue"])
+        self._hue_slider.setCursor(Qt.PointingHandCursor)
+        self._hue_slider.setFixedHeight(24)
+        self._hue_slider.valueChanged.connect(self._on_hue_changed)
+        self._hue_slider.sliderReleased.connect(self._flush_appearance)
+        row.addWidget(self._hue_slider, 1)
+        row.addSpacing(40)
+        return self._hue_row
+
+    def _restyle_hue(self, color: str):
+        stops = ", ".join(f"stop:{i / 6:.3f} {QColor.fromHsv(i * 60 % 360, 200, 230).name()}" for i in range(7))
+        self._hue_slider.setStyleSheet(
+            f"QSlider::groove:horizontal {{ height: 8px; border-radius: 4px; "
+            f"background: qlineargradient(x1:0, y1:0, x2:1, y2:0, {stops}); }}"
+            f"QSlider::handle:horizontal {{ background: {color}; border: 2px solid {DARK['fg']}; "
+            f"width: 14px; height: 14px; margin: -5px 0; border-radius: 9px; }}"
+        )
+
+    def _on_hue_changed(self, value: int):
+        self._ap["accent_hue"] = value
+        set_custom_accent(value)
+        self._restyle_appearance()
+        self._ap_timer.start()
+
     def _build_appearance_panel(self) -> QWidget:
         s = load_settings()
         self._ap = {
             "accent_color": valid_accent(s.get("accent_color")),
+            "accent_hue": clamp_hue(s.get("accent_hue")),
             "theme": valid_theme(s.get("theme")),
             "glow": saved_glow(s),
             "transparency": clamp_transparency(s.get("transparency", DEFAULT_TRANSPARENCY)),
@@ -770,13 +809,13 @@ class OptionsPage(HOTSPage):
 
         self._swatch_btns = {}
         for key in ACCENT_PRESETS_DARK:
-            btn = _Swatch()
+            btn = _Swatch(rainbow=key == "custom")
             attach_fluent_tip(btn, T(_ACCENT_LABEL_KEYS.get(key, key)))
             btn.clicked.connect(lambda _c=False, k=key: self._set_accent(k))
             theme_row.addWidget(btn)
             self._swatch_btns[key] = btn
         v.addLayout(theme_row)
-
+        v.addWidget(self._build_hue_row())
 
         dependents = []
 
@@ -904,6 +943,8 @@ class OptionsPage(HOTSPage):
         presets = ACCENT_PRESETS_LIGHT if ap["theme"] == "light" else ACCENT_PRESETS_DARK
         for key, btn in self._swatch_btns.items():
             btn.set_state(presets[key]["accent"], key == ap["accent_color"])
+        self._hue_row.setVisible(ap["accent_color"] == "custom")
+        self._restyle_hue(presets["custom"]["accent"])
 
         for key, btn in self._material_btns.items():
             btn.set_selected(key == ap["material"])
@@ -1006,6 +1047,8 @@ class OptionsPage(HOTSPage):
         keys = [k for k in self._ap if k != "glow"]
         if not (ACRYLIC_SUPPORTED and "acrylic" in (self._ap["material"], self._ap_initial["material"])):
             keys.remove("transparency")
+        if self._ap["accent_color"] != "custom":
+            keys.remove("accent_hue")
         return any(self._ap[k] != self._ap_initial[k] for k in keys)
 
     def _restart(self):
@@ -1071,7 +1114,6 @@ class OptionsPage(HOTSPage):
         lay.setSpacing(6)
         lay.addWidget(_desc_label(T("opt_quiet_hours_hint")))
         settings = load_settings()
-        # any time of day, typed like the focus hours ("22", "2230", "22:30")
         for setting, label_key, default in (("quiet_from", "opt_quiet_from", "22:00"),
                                             ("quiet_to", "opt_quiet_to", "07:00")):
             qrow = QHBoxLayout()
@@ -1173,7 +1215,7 @@ class OptionsPage(HOTSPage):
     def _set_focus_time(self, key: str, value: str):
         fresh = load_settings()
         fresh[key] = value
-        fresh.pop("focus_skip_until", None)   # a changed schedule starts fresh
+        fresh.pop("focus_skip_until", None)
         save_settings(fresh)
 
     def _set_quiet_time(self, key: str, value: str):
@@ -1270,6 +1312,9 @@ class OptionsPage(HOTSPage):
             cb.setChecked(setting_flag(load_settings(), key, default))
             cb.toggled.connect(lambda checked, k=key: self._on_privacy_flag(k, checked))
             v.addWidget(cb)
+            if key == "inbox_cat":
+                self._cat_cb = cb
+                cb.setVisible(setting_flag(load_settings(), "cat_found", False))
 
         blocked_row = QHBoxLayout()
         blocked_row.setSpacing(6)
@@ -1297,12 +1342,9 @@ class OptionsPage(HOTSPage):
         row = QHBoxLayout()
         row.setSpacing(6)
         row.addWidget(_row_label(T("opt_undo_send")))
-        self._undo_btns = {}
-        for seconds in UNDO_SEND_CHOICES:
-            btn = _Choice(T("opt_undo_off") if seconds == 0 else f"{seconds} s", min_width=64)
-            btn.clicked.connect(lambda _c=False, s=seconds: self._set_undo_send(s))
-            row.addWidget(btn)
-            self._undo_btns[seconds] = btn
+        self._undo_btn = _Choice("", min_width=150)
+        self._undo_btn.clicked.connect(self._open_undo_menu)
+        row.addWidget(self._undo_btn)
         row.addStretch()
         v.addLayout(row)
 
@@ -1319,6 +1361,12 @@ class OptionsPage(HOTSPage):
         v.addLayout(after_row)
         self._restyle_undo()
         return panel
+
+    def reveal_cat(self):
+        cb = getattr(self, "_cat_cb", None)
+        if cb is not None:
+            cb.setChecked(True)
+            cb.setVisible(True)
 
     def _on_privacy_flag(self, key: str, checked: bool):
         self._save_flag(key, checked)
@@ -1378,10 +1426,20 @@ class OptionsPage(HOTSPage):
         self._save_flag("prefetch_days", days)
         self._restyle_prefetch()
 
-    def _restyle_undo(self):
+    @staticmethod
+    def _undo_label(seconds: int) -> str:
+        return T("opt_undo_off") if seconds == 0 else f"{seconds} s"
+
+    def _open_undo_menu(self):
         active = undo_send_seconds(load_settings())
-        for seconds, btn in self._undo_btns.items():
-            btn.set_selected(seconds == active)
+        self._undo_menu = HOTSContextMenu(self._undo_btn, [
+            (FIF.ACCEPT if seconds == active else FIF.HISTORY, DARK["accent"], self._undo_label(seconds),
+             lambda s=seconds: self._set_undo_send(s))
+            for seconds in UNDO_SEND_CHOICES])
+        self._undo_menu.popup(self._undo_btn.mapToGlobal(self._undo_btn.rect().bottomLeft()))
+
+    def _restyle_undo(self):
+        self._undo_btn.setText(f"{self._undo_label(undo_send_seconds(load_settings()))}  \u25be")
         after = load_settings().get("after_remove")
         for key, btn in self._after_btns.items():
             btn.set_selected(key == (after if after in AFTER_REMOVE_CHOICES else "none"))
@@ -1420,6 +1478,8 @@ class OptionsPage(HOTSPage):
     def _save_flag(self, key: str, value: bool):
         fresh = load_settings()
         fresh[key] = value if isinstance(value, int) and not isinstance(value, bool) else bool(value)
+        if key == "focus_hours":
+            fresh.pop("focus_skip_until", None)
         save_settings(fresh)
         if key == "quiet_hours" and hasattr(self, "_quiet_box"):
             self._set_quiet_enabled(bool(value))

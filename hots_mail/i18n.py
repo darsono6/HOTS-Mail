@@ -583,6 +583,20 @@ _STRINGS: dict[str, dict[str, str]] = {
         "de": "Graphit",
         "es": "Grafito",
     },
+    "acc_custom": {
+        "en": "Custom color",
+        "pl": "Własny kolor",
+        "fr": "Couleur personnalisée",
+        "de": "Eigene Farbe",
+        "es": "Color personalizado",
+    },
+    "app_hue_label": {
+        "en": "Hue",
+        "pl": "Barwa",
+        "fr": "Teinte",
+        "de": "Farbton",
+        "es": "Tono",
+    },
     "app_material_label": {
         "en": "Material",
         "pl": "Materiał",
@@ -941,11 +955,18 @@ _STRINGS: dict[str, dict[str, str]] = {
         "es": "Cancelar",
     },
     "support_comet_msg": {
-        "en": "✨ You found the comet! Thanks for being here ✨",
-        "pl": "✨ Znalazłeś kometę! Dzięki, że tu jesteś ✨",
-        "fr": "✨ Vous avez trouvé la comète ! Merci d'être ici ✨",
-        "de": "✨ Sie haben den Kometen gefunden! Danke, dass Sie hier sind ✨",
-        "es": "✨ ¡Encontraste el cometa! Gracias por estar aquí ✨",
+        "en": "✨ Thanks for being here ✨",
+        "pl": "✨ Dzięki, że tu jesteś ✨",
+        "fr": "✨ Merci d'être ici ✨",
+        "de": "✨ Danke, dass Sie hier sind ✨",
+        "es": "✨ Gracias por estar aquí ✨",
+    },
+    "support_cat_msg": {
+        "en": "🐱 Well done, you found the cat! Thanks for being here 🐱",
+        "pl": "🐱 Brawo, odkryto kota! Dzięki, że tu jesteś 🐱",
+        "fr": "🐱 Bravo, vous avez trouvé le chat ! Merci d'être ici 🐱",
+        "de": "🐱 Bravo, Sie haben die Katze gefunden! Danke, dass Sie hier sind 🐱",
+        "es": "🐱 ¡Bien hecho, encontraste al gato! Gracias por estar aquí 🐱",
     },
     "startup_admin_msg": {
         "en": "{app} requires administrator privileges to run correctly.\n\nStartup was cancelled. Please launch the program again and accept the User Account Control (UAC) prompt.",
@@ -1661,6 +1682,13 @@ _STRINGS: dict[str, dict[str, str]] = {
         "de": "Hintergrundwechsel fortsetzen",
         "es": "Reanudar el cambio de fondo",
     },
+    "home_wallpaper_dblclick": {
+        "en": "Double-click: next wallpaper",
+        "pl": "Dwuklik: następna tapeta",
+        "fr": "Double-clic : fond suivant",
+        "de": "Doppelklick: nächster Hintergrund",
+        "es": "Doble clic: siguiente fondo",
+    },
     "opt_wallpaper_every": {
         "en": "Wallpaper change",
         "pl": "Zmiana tapety",
@@ -2323,6 +2351,13 @@ _STRINGS: dict[str, dict[str, str]] = {
         "fr": 'Messages de cette personne : {n}',
         "de": 'Nachrichten von dieser Person: {n}',
         "es": 'Mensajes de esta persona: {n}',
+    },
+    "contacts_sent": {
+        "en": 'Messages sent to this person: {n}',
+        "pl": 'Wiadomości wysłane do tej osoby: {n}',
+        "fr": 'Messages envoyés à cette personne : {n}',
+        "de": 'An diese Person gesendete Nachrichten: {n}',
+        "es": 'Mensajes enviados a esta persona: {n}',
     },
     "contacts_no_messages": {
         "en": 'No messages from this person yet.',

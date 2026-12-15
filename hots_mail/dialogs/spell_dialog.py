@@ -16,8 +16,6 @@ _running: set = set()          # keeps a download alive even if the window is cl
 
 
 class DictionaryDialog(HOTSDialog):
-    """Lists every language that can be downloaded and installs the one that is picked."""
-
     def __init__(self, parent):
         super().__init__(parent, T("spell_dlg_title"), min_width=440, min_height=460)
         cl = self.body_layout

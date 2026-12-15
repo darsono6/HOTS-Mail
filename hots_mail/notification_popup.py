@@ -13,7 +13,7 @@ from .icons import FIF
 from .widgets_qt import attach_fluent_tip, colored_svg_icon
 
 _WIDTH = 372
-_MARGIN = 14          # distance from the screen edges
+_MARGIN = 14
 _SHOW_MS = 8000
 _AFTER_HOVER_MS = 3000
 _AVATAR = 64
@@ -86,7 +86,7 @@ class NotificationPopup(QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.setFixedWidth(_WIDTH)
-        self.setFont(_font(9.5))            # everything inside takes the family from here
+        self.setFont(_font(9.5))
         self._menu_open = False
         self._code = ""
 
@@ -181,7 +181,6 @@ class NotificationPopup(QWidget):
         self._fade = QPropertyAnimation(self, b"windowOpacity", self)
         self._fade.setDuration(160)
 
-    # ------------------------------------------------------------------ content
     def show_mail(self, avatar: QPixmap, title: str, subject: str, footer: str, with_actions: bool = True,
                   wrap_subject: bool = False, code: str = "", copied: bool = False, footer_account: str = ""):
         """Shows (or refreshes, if already visible) the notification.
@@ -201,7 +200,7 @@ class NotificationPopup(QWidget):
             self._set_elided(self._subject, subject)
         icon = None
         if footer and footer_account:
-            screen = QGuiApplication.primaryScreen()       # where the notification is shown
+            screen = QGuiApplication.primaryScreen()
             icon = account_avatar_hq(footer_account, ACCOUNT_AVATAR, screen.devicePixelRatio() if screen else 2.0)
         if icon is not None:
             self._footer_icon.setPixmap(icon)
@@ -254,7 +253,6 @@ class NotificationPopup(QWidget):
         area = screen.availableGeometry()
         self.move(area.right() - self.width() - _MARGIN + 1, area.bottom() - self.height() - _MARGIN + 1)
 
-    # ------------------------------------------------------------------ behaviour
     def _act(self, signal):
         self.dismiss()
         signal.emit()

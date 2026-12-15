@@ -12,7 +12,7 @@
 
 *No account with us, no subscription, no ads. Details at **[hotstools.com/mail](https://hotstools.com/mail/)**.*
 
-<img src="assets/screenshot_main.png" alt="HOTS Mail - the inbox" width="650"/>
+<img src="assets/screenshot_main.webp" alt="HOTS Mail - the home page" width="650"/>
 
 </div>
 
@@ -21,6 +21,21 @@
 ## What is it?
 
 A mail program for Gmail, Outlook or any IMAP/SMTP mailbox. Your mail is kept on your own computer, so it opens instantly, and it travels only between your computer and your mail provider. There is no HOTS server in between: no account, no cloud, no telemetry, no ads.
+
+---
+
+## Screenshots
+
+<table>
+<tr>
+<td align="center"><a href="assets/screenshot_inbox.webp"><img src="assets/screenshot_inbox.webp" alt="HOTS Mail - the inbox with the reader" width="400"/></a><br/><sub>Inbox and reader</sub></td>
+<td align="center"><a href="assets/screenshot_contacts.webp"><img src="assets/screenshot_contacts.webp" alt="HOTS Mail - contacts" width="400"/></a><br/><sub>Contacts</sub></td>
+</tr>
+<tr>
+<td align="center"><a href="assets/screenshot_options.webp"><img src="assets/screenshot_options.webp" alt="HOTS Mail - options" width="400"/></a><br/><sub>Options</sub></td>
+<td align="center"><a href="assets/screenshot_support.webp"><img src="assets/screenshot_support.webp" alt="HOTS Mail - the support page" width="400"/></a><br/><sub>Support page</sub></td>
+</tr>
+</table>
 
 ---
 
@@ -36,7 +51,7 @@ A mail program for Gmail, Outlook or any IMAP/SMTP mailbox. Your mail is kept on
 | Google contacts | Google (People API) | only when you press *Import from Google* |
 | Update check | GitHub Releases and hotstools.com | on startup. Switch off in **Options → Updates** |
 | Sender logos | DuckDuckGo (default) or Google. **Only the sender's domain name** is sent | on by default. Pick the source or switch off in Options |
-| Weather | Open-Meteo, the city you typed | off until you turn it on |
+| Weather | Open-Meteo, the location of the chosen city (Santorini until you change it) | on by default; switch it off in Options |
 | Dictionaries | GitHub (wooorm/dictionaries) | only when you add a spell-check language |
 | Remote pictures in a mail | the sender's server | only when you allow it |
 
@@ -92,20 +107,24 @@ Needs Windows 10 or 11 (64-bit). Administrator rights are **not** needed.
 
 ## Signing in to Gmail
 
-HOTS Mail reads your Gmail over IMAP, which needs Google's "mail" permission. Google treats that permission as **restricted** and checks every app that asks for it before the app is shown to everyone. HOTS Mail is a free, independent project and **that check is still in progress**, so for now you will see a warning when you sign in with Google. Nothing is wrong with the program; this is how Google handles apps it has not reviewed yet. Pick one of two ways:
+HOTS Mail reads your Gmail over IMAP, which needs Google's "mail" permission. Google treats that permission as **restricted** and checks every app that asks for it before the app is shown to everyone. HOTS Mail is a free, independent project and **that check is still in progress**, so for now you will see a warning when you sign in with Google. Nothing is wrong with the program; this is how Google handles apps it has not reviewed yet. Pick one of two ways. For now the app password is the easier one.
 
-**Option 1: Sign in with Google** (no password to type; the program never sees your Google password)
+**Option 1: App password** (recommended for now: works for everyone, no waiting)
+1. In your Google account turn on **2-Step Verification** (Security → 2-Step Verification). Then open [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords) (Google may ask you to sign in again), type the name *HOTS Mail* and click **Create**. Google shows the 16 characters once, so copy them right away.
+2. In HOTS Mail: **Add account → Gmail**, enter your address and paste the 16 characters as the password. The form has a link, *Create a Gmail app password*, that takes you to the right page.
+
+If Google does not offer App passwords, your account may not allow them (for example Advanced Protection, 2-Step Verification with security keys only, or a work or school account where the administrator turned them off). Use Option 2 then.
+
+An app password gives access to your mail only, and you can revoke it any time in your Google account.
+
+**Option 2: Sign in with Google** (no password to type; the program never sees your Google password)
 1. **Add account → Gmail → Sign in with Google.** Your browser opens.
 2. Choose your Google account. Google shows **"Google hasn't verified this app"** (or "This app is in testing"). Click **Continue**, or **Advanced → Go to HOTS Mail (unsafe)**.
 3. Tick the permissions and click **Continue**, then go back to the program.
 
 Limits while the app is unverified: Google lets an unverified app serve **100 people in total**. While it is in testing mode, only addresses on the test list can sign in. If Google says *"Access blocked"* or *"has not completed the Google verification process"*, send your Gmail address to **hots.support@gmail.com** and I will add you. In testing mode Google also ends the sign-in after **7 days**, so you will be asked to sign in again about once a week.
 
-**Option 2: App password** (works for everyone, no waiting)
-1. In your Google account turn on **2-Step Verification** (Security → 2-Step Verification), then open **App passwords** and create one called *HOTS Mail*. Google shows 16 characters.
-2. In HOTS Mail: **Add account → Gmail**, enter your address and paste the 16 characters as the password. The form has a link, *Create a Gmail app password*, that takes you to the right page.
-
-An app password gives access to your mail only, and you can revoke it any time in your Google account. *Import from Google* (contacts) needs Option 1. Outlook, Hotmail and Live accounts sign in with Microsoft and do not need any of this.
+*Import from Google* (contacts) needs Option 2. Outlook, Hotmail and Live accounts sign in with Microsoft and do not need any of this.
 
 This section will go away once Google approves the app.
 

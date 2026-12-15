@@ -59,7 +59,6 @@ def _icon_location() -> str:
 
 
 def _eml_icon_location() -> str:
-    """The icon of .eml files: a document with an envelope, so it is not mistaken for the program itself."""
     from .resource_utils import resource_path
     path = resource_path("graphic/eml.ico")
     if os.path.isfile(path):
@@ -69,12 +68,7 @@ def _eml_icon_location() -> str:
 
 
 def refresh_eml_icon():
-    """Points the .eml type at the current icon (called at start-up).
-
-    Also repairs registrations made by older versions: if the program was registered for mailto: before .eml
-    files were supported, the .eml type does not exist at all and Windows shows another program's icon, so it
-    is registered now (only for a user who registered the program before - nobody is registered silently).
-    """
+    """Points the .eml type at the current icon (called at start-up). Also repairs registrations made before .eml support: such a program has no .eml type at all and Windows shows another program's icon, so it is registered now (only for a user who registered the program before)."""
     try:
         import winreg
         try:
@@ -99,7 +93,6 @@ def refresh_eml_icon():
 
 
 def _claim_eml_extension(winreg):
-    """Makes .eml files use this program's class (and so its icon) when the user has not picked another app."""
     try:
         winreg.CloseKey(winreg.OpenKey(
             winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.eml\UserChoice"))
@@ -237,7 +230,6 @@ def _key_exists(winreg, path: str) -> bool:
 
 
 def _mailto_choice_is_ours() -> bool:
-    """Windows still remembers HOTS Mail as the chosen app for mailto: (even if its registry classes are gone)."""
     try:
         import winreg
     except ImportError:
@@ -252,11 +244,7 @@ def _mailto_choice_is_ours() -> bool:
 
 
 def is_default() -> bool:
-    """True only when the program is the chosen mail app AND its registry classes (mailto: and .eml) exist.
-
-    A remembered choice without the classes (an old registration, a cleaned registry) used to count as
-    "default", which hid the button that registers the program again.
-    """
+    """True only when the program is the chosen mail app AND its registry classes (mailto: and .eml) exist; a remembered choice without the classes used to count as default and hid the button that registers it again."""
     try:
         import winreg
     except ImportError:

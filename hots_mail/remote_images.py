@@ -23,14 +23,14 @@ log = _log.get("images")
 
 MAX_IMAGES = 400
 MAX_BYTES = 6_000_000
-MAX_WIDTH = 1800            # keep a sharp original: it is scaled to the screen when shown
+MAX_WIDTH = 1800
 MAX_PIXELS = 3_500_000
-PASS_PIXELS = 20_000_000    # larger images are shrunk before being shown
-TOTAL_BYTES = 120_000_000   # download budget for all images of one mail
+PASS_PIXELS = 20_000_000
+TOTAL_BYTES = 120_000_000
 TIMEOUT = 8
 DEADLINE = 60
 WORKERS = 12
-CACHE_BYTES = 48_000_000    # pictures of recently opened mails are kept in memory (and on disk, see image_store)
+CACHE_BYTES = 48_000_000
 _UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
 
 
@@ -170,7 +170,6 @@ def unsubscribe_one_click(url: str) -> str:
 
 
 def to_image_from(img, max_width: int = MAX_WIDTH):
-    """Same limits as to_image, for an image that is already decoded."""
     if img is None or img.isNull():
         return None
     w, h = img.width(), img.height()
@@ -181,7 +180,6 @@ def to_image_from(img, max_width: int = MAX_WIDTH):
 
 
 def download(url: str, max_bytes: int = MAX_BYTES):
-    """Returns the image bytes or None."""
     result = fetch(url, max_bytes)
     return result[0] if result else None
 
@@ -257,7 +255,7 @@ def _fetch_one(url: str, account: str = ""):
     with _cache_lock:
         if url in _dead:
             return None, _dead[url]
-        if url in _cache:               # already downloaded for an earlier mail or an earlier opening of this one
+        if url in _cache:
             _cache.move_to_end(url)
             return _cache[url], ""
     got = image_store.get(account, url)
@@ -308,7 +306,7 @@ class ImageFetcher(QThread):
 
     def __init__(self, token: int, urls: list, parent=None, account: str = ""):
         super().__init__(parent)
-        self._account = account         # whose folder on disk keeps the pictures ("" = memory only)
+        self._account = account
         self._token = token
         self._urls = list(urls)[:MAX_IMAGES]
 
@@ -329,8 +327,9 @@ class ImageFetcher(QThread):
                     out[url] = got
                 elif reason:
                     reasons[reason] += 1
-            log.info("Images: %d of %d loaded, %d not finished in time; failures: %s; %s", len(out), len(self._urls),
-                     len(futures) - len(finished), dict(reasons) or "none", _size_summary(out))
+            if len(out) < len(self._urls):
+                log.info("Images: %d of %d loaded, %d not finished in time; failures: %s; %s", len(out), len(self._urls),
+                         len(futures) - len(finished), dict(reasons) or "none", _size_summary(out))
         finally:
             pool.shutdown(wait=False, cancel_futures=True)
         _remember(out)

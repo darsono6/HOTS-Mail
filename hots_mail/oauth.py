@@ -184,7 +184,7 @@ def authorize(provider: str, login_hint: str = "", timeout: int = 180, cancel=No
         with _cache_lock:
             _cache[email.lower()] = (tokens["access_token"], expires_at)
     log.info("%s sign-in completed", provider)
-    picture = claims.get("picture", "") if provider == "google" else ""     # the account's own profile picture
+    picture = claims.get("picture", "") if provider == "google" else ""
     return {"email": email, "refresh_token": tokens["refresh_token"], "access_token": tokens.get("access_token", ""),
             "expires_at": expires_at, "picture": picture if isinstance(picture, str) else ""}
 

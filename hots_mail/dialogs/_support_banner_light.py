@@ -9,7 +9,7 @@ from PySide6.QtGui import (
 )
 
 from ..constants import DARK
-from ..i18n import T
+from ._support_shared import secret_message
 
 
 def _lerp(a, b, t):
@@ -27,6 +27,7 @@ def _lerp_color(c1: QColor, c2: QColor, t: float) -> QColor:
 class _RetroSupportBannerLight(QWidget):
 
     clicked = Signal()
+    cat_found = Signal()
 
     _SKY_TOP = QColor(148, 197, 224)
     _SKY_MID = QColor(214, 190, 200)
@@ -51,6 +52,7 @@ class _RetroSupportBannerLight(QWidget):
         self._click_times = []
         self._secret_alpha = 0.0
         self._secret_hold = 0
+        self._secret_msg = ""
         self._comet = None
         self._sparkles = []
 
@@ -169,6 +171,9 @@ class _RetroSupportBannerLight(QWidget):
                 self._click_times = []
                 self._secret_alpha = 1.0
                 self._secret_hold = 60
+                self._secret_msg, found = secret_message()
+                if found:
+                    self.cat_found.emit()
                 self._comet = {
                     "x": -0.05, "y": random.uniform(0.08, 0.22),
                     "vx": random.uniform(0.012, 0.016),
@@ -375,7 +380,7 @@ class _RetroSupportBannerLight(QWidget):
             msg_font.setBold(True)
             painter.setFont(msg_font)
             msg_rect = QRectF(0, 8, w, 22)
-            comet_msg = T("support_comet_msg")
+            comet_msg = self._secret_msg
             painter.setPen(QColor(60, 40, 20, 140))
             painter.drawText(msg_rect.translated(0, 1), Qt.AlignHCenter, comet_msg)
             painter.setPen(QColor("#8a5a12"))

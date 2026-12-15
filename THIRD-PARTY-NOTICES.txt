@@ -2,7 +2,7 @@
 ==============================================================================
 
 HOTS Mail is free software released under the GNU General Public License,
-version 3 (see the file LICENSE). Copyright (c) 2026 Darsono.
+version 3 (see the file LICENSE.txt). Copyright (c) 2026 Darsono.
 
 The program is written in Python and distributed as a compiled executable.
 It includes or uses the third-party components listed below. Each component
@@ -100,7 +100,7 @@ Tools used to build the programs (not part of the programs themselves):
    Distributed under the Inno Setup License.
 
 The GNU LGPL version 3 is an additional permission on top of the GNU GPL
-version 3. The complete text of the GNU GPL version 3 is in the file LICENSE.
+version 3. The complete text of the GNU GPL version 3 is in the file LICENSE.txt.
 
 Windows and Microsoft are trademarks of Microsoft Corporation. Google and
 Gmail are trademarks of Google LLC. Qt is a trademark of The Qt Company Ltd.

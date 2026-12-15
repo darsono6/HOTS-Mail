@@ -36,6 +36,7 @@ class NavTile(QAbstractButton):
     ICON = 22
     RADIUS = 10
     ROW_H = 50
+    by_tab = False
 
     def __init__(self, key: str, fif_icon, tooltip: str, rail_width: int, parent=None):
         super().__init__(parent)
@@ -43,6 +44,7 @@ class NavTile(QAbstractButton):
         self._selected = False
         self._hover = False
         self._attention = False
+        self._kb_focus = False
         self._alert = False
         self._alert_phase = 0.0
         self._alert_timer = QTimer(self)
@@ -51,6 +53,7 @@ class NavTile(QAbstractButton):
         self._rail_width = rail_width
         self._fif = fif_icon
         self._tint = None
+        self._picture = None
         self._opacity = 1.0
         self._hover_t = 0.0
         self._sel_t = 0.0
@@ -83,11 +86,14 @@ class NavTile(QAbstractButton):
         self._ico_selected = colored_svg_icon(self._fif, DARK["accent"], sizes=sizes)
 
     def set_tint(self, color):
-        """Paints the icon in `color` in every state (None = the usual colours)."""
         if color != self._tint:
             self._tint = color
             self._build_icons()
             self.update()
+
+    def set_picture(self, picture):
+        self._picture = picture
+        self.update()
 
     def _make_anim(self, attr: str) -> QVariantAnimation:
         anim = QVariantAnimation(self)
@@ -154,6 +160,18 @@ class NavTile(QAbstractButton):
         self._alert_phase = (self._alert_phase + 50 / 2400) % 1.0
         self.update()
 
+    def focusInEvent(self, event):
+        # Qt hands the focus to the first tile (Home) when the window is activated or a dialog closes: that is not
+        # the person's doing, so the ring would show up on Home "for no reason". Only Tab / Shift+Tab draw it.
+        self._kb_focus = NavTile.by_tab and event.reason() in (Qt.TabFocusReason, Qt.BacktabFocusReason)
+        super().focusInEvent(event)
+        self.update()
+
+    def focusOutEvent(self, event):
+        self._kb_focus = False
+        super().focusOutEvent(event)
+        self.update()
+
     def showEvent(self, event):
         super().showEvent(event)
         if self._alert:
@@ -215,7 +233,7 @@ class NavTile(QAbstractButton):
             p.drawRoundedRect(box, self.RADIUS, self.RADIUS)
 
         p.setOpacity(base)
-        if enabled and self.hasFocus() and not self._selected:
+        if enabled and self._kb_focus and not self._selected:
             p.setBrush(Qt.NoBrush)
             p.setPen(QPen(_with_alpha(DARK["accent"], 0.7), 1))
             p.drawRoundedRect(box, self.RADIUS, self.RADIUS)
@@ -231,16 +249,21 @@ class NavTile(QAbstractButton):
             p.setPen(QPen(_with_alpha(DARK["red"], 0.3 + 0.6 * pulse), 2))
             p.drawRoundedRect(box, self.RADIUS, self.RADIUS)
 
-        ix = int(round(x + (sq - self.ICON) / 2.0))
-        iy = int(round(y + (sq - self.ICON) / 2.0))
         p.setOpacity(base)
-        self._ico_normal.paint(p, ix, iy, self.ICON, self.ICON)
-        if hov > 0:
-            p.setOpacity(base * hov)
-            self._ico_hover.paint(p, ix, iy, self.ICON, self.ICON)
-        if sel > 0:
-            p.setOpacity(base * sel)
-            self._ico_selected.paint(p, ix, iy, self.ICON, self.ICON)
+        if self._picture is not None:
+            size = self._picture.deviceIndependentSize()
+            p.drawPixmap(QPointF(round((self.width() - size.width()) / 2.0),
+                                 round((self.height() - size.height()) / 2.0)), self._picture)
+        else:
+            ix = int(round(x + (sq - self.ICON) / 2.0))
+            iy = int(round(y + (sq - self.ICON) / 2.0))
+            self._ico_normal.paint(p, ix, iy, self.ICON, self.ICON)
+            if hov > 0:
+                p.setOpacity(base * hov)
+                self._ico_hover.paint(p, ix, iy, self.ICON, self.ICON)
+            if sel > 0:
+                p.setOpacity(base * sel)
+                self._ico_selected.paint(p, ix, iy, self.ICON, self.ICON)
 
         if sel > 0:
             p.setOpacity(base * sel)

@@ -276,8 +276,7 @@ _live_imaps = weakref.WeakSet()
 
 
 def abort_all_imap():
-    """Called when the program closes: cuts every open IMAP connection so that threads waiting for a slow server
-    return at once (with IMAP4.abort) instead of making the window wait for the read timeout."""
+    """Closes every open IMAP connection at shutdown so threads blocked on a slow server return at once."""
     for imap in list(_live_imaps):
         try:
             # the plain socket method: SSLSocket.shutdown would also drop the TLS object under the reading thread
@@ -437,9 +436,7 @@ PARTIAL = "partial:"    # send_message result: sent, but the server refused some
 
 
 def _transfer_timeout(size: int) -> float:
-    """Seconds a transfer of `size` bytes may take. The socket timeout is the limit for the whole upload, not for a
-    pause in it, so a fixed 10-20 s fails on any big attachment over an ordinary connection: a minute plus the time
-    a slow 50 KB/s uplink needs."""
+    """Seconds a transfer of `size` bytes may take. The socket timeout covers the whole upload, so a fixed value fails on big attachments."""
     return 60 + size / 50_000
 
 
@@ -534,7 +531,7 @@ def send_message(acc: Account, password: str, to: list, cc: list, subject: str, 
                 error = _smtp_auth_oauth(smtp, acc, password)
             if error:
                 raise smtplib.SMTPAuthenticationError(535, error.encode("utf-8", "replace"))
-            smtp.sock.settimeout(_transfer_timeout(len(msg.as_bytes())))     # connecting and logging in were quick; the upload is not
+            smtp.sock.settimeout(_transfer_timeout(len(msg.as_bytes())))
             refused = smtp.send_message(msg, from_addr=acc.email, to_addrs=to + cc + (bcc or []))
         finally:
             try:
@@ -549,7 +546,7 @@ def send_message(acc: Account, password: str, to: list, cc: list, subject: str, 
             _save_sent_copy(acc, password, sent_folder, msg)
         except Exception:
             log.exception("Could not save a copy in the Sent folder")
-    if refused:     # the message went to the others, but not to these: the sender has to know
+    if refused:
         log.warning("The server refused %d recipient(s): %s", len(refused), ", ".join(map(_log.mask, refused)))
         return PARTIAL + ", ".join(refused)
     return ""

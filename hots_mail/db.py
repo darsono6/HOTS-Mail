@@ -143,7 +143,7 @@ CREATE TRIGGER IF NOT EXISTS messages_unindex AFTER DELETE ON messages BEGIN
     DELETE FROM indexed WHERE folder = old.folder AND uid = old.uid;
 END;
 """
-_TEXT_LIMIT = 20_000      # characters of one message kept in the index
+_TEXT_LIMIT = 20_000
 _fts = None
 
 
@@ -191,7 +191,6 @@ def index_messages(conn, folder: str, items: list):
 
 
 def index_from_bodies(conn, folder: str, limit: int = 500):
-    """Indexes mails whose text is already stored (opened or prefetched ones): no download needed."""
     if not fts_available():
         return
     rows = conn.execute(
@@ -254,13 +253,11 @@ def adopt_legacy(account: str):
 
 
 def _images_folder(conn):
-    """The folder of saved pictures next to this connection's database file (None for a database in memory)."""
     row = conn.execute("PRAGMA database_list").fetchone()
     return Path(row[2]).with_suffix(".images") if row and row[2] else None
 
 
 def _forget_images(conn, folder=None, uids=None):
-    """The pictures saved for mails that are being deleted go with them."""
     images = _images_folder(conn)
     if images is None or not images.exists():
         return
@@ -489,12 +486,38 @@ def _row_value(row, key: str, default):
         return default
 
 
+def _addressed_to(rcpt: str, address: str) -> bool:
+    return bool(rcpt) and any(a.strip().lower() == address for _n, a in _recipients(rcpt))
+
+
+def _is_sent_folder(conn, folder: str) -> bool:
+    row = conn.execute("SELECT role FROM folders WHERE name = ?", (folder,)).fetchone()
+    return bool(row) and row[0] == "sent"
+
+
+def sent_to(conn, address: str, limit: int = 5) -> tuple:
+    """(count, [(date_ts, subject), ...] newest first) of the mail this account sent to address (To, Cc or Bcc).
+    In the Sent folder the stored address is our own, so the recipient is looked up in the downloaded headers."""
+    key = address.strip().lower()
+    found = []
+    for folder in folder_names_by_role(conn, "sent"):
+        for ts, subject, to, cc, bcc in conn.execute(
+                "SELECT m.date_ts, m.subject, b.to_addrs, b.cc_addrs, b.bcc_addrs FROM messages m "
+                "JOIN bodies b ON b.folder = m.folder AND b.uid = m.uid WHERE m.folder = ? "
+                "AND (instr(lower(b.to_addrs), ?) > 0 OR instr(lower(b.cc_addrs), ?) > 0 "
+                "OR instr(lower(b.bcc_addrs), ?) > 0)", (folder, key, key, key)):
+            if _addressed_to(f"{to}, {cc}, {bcc}", key):
+                found.append((ts, subject))
+    found.sort(reverse=True)
+    return len(found), found[:limit]
+
+
 def search_matches(query: SearchQuery, row) -> bool:
     """The same rules as messages(), for a row that is already loaded (the list narrows while the person types)."""
     address = (row["address"] or "").lower()
     if query.sender:
         if "@" in query.sender:
-            if address != query.sender:
+            if address != query.sender and not _addressed_to(_row_value(row, "rcpt", ""), query.sender):
                 return False
         elif fold(query.sender) not in fold(address) and fold(query.sender) not in fold(row["sender"]):
             return False
@@ -520,8 +543,15 @@ def messages(conn, folder: str, limit: int = -1, offset: int = 0, *, unread_only
     where, args = f"m.folder = ? AND {_VISIBLE}", [folder]
     query = parse_search(search)
     conn.create_function("plower", 1, fold, deterministic=True)
+    sent = _is_sent_folder(conn, folder)
+    if sent:
+        conn.create_function("addressed_to", 2, _addressed_to, deterministic=True)
     if query.sender:
-        if "@" in query.sender:
+        if "@" in query.sender and sent:
+            where += (" AND (lower(m.address) = ? OR addressed_to("
+                      "COALESCE(b.to_addrs, '') || ', ' || COALESCE(b.cc_addrs, '') || ', ' || COALESCE(b.bcc_addrs, ''), ?))")
+            args += [query.sender, query.sender]
+        elif "@" in query.sender:
             where += " AND lower(m.address) = ?"
             args.append(query.sender)
         else:
@@ -532,7 +562,7 @@ def messages(conn, folder: str, limit: int = -1, offset: int = 0, *, unread_only
         args.append(int(query.unread))
     if query.flagged:
         where += " AND m.flagged = 1"
-    if query.attachment:        # only known for mails whose text is already downloaded
+    if query.attachment:
         where += " AND COALESCE(b.attachments, '[]') NOT IN ('', '[]')"
     if query.after is not None:
         where += " AND m.date_ts >= ?"
@@ -540,7 +570,7 @@ def messages(conn, folder: str, limit: int = -1, offset: int = 0, *, unread_only
     if query.before is not None:
         where += " AND m.date_ts < ?"
         args.append(query.before)
-    if query.words:     # sender, subject or address contains the text, or the mail's text has all its words
+    if query.words:
         needle = fold(query.words)
         clause = ("instr(plower(m.sender), ?) > 0 OR instr(plower(m.subject), ?) > 0"
                   " OR instr(plower(m.address), ?) > 0")
@@ -555,8 +585,10 @@ def messages(conn, folder: str, limit: int = -1, offset: int = 0, *, unread_only
     if category:
         where += " AND m.category = ?"
         args.append(category)
+    rcpt = ("COALESCE(b.to_addrs, '') || ', ' || COALESCE(b.cc_addrs, '') || ', ' || COALESCE(b.bcc_addrs, '')"
+            if sent else "''")
     return conn.execute(
-        "SELECT m.*, COALESCE(b.preview, '') AS preview, "
+        f"SELECT m.*, COALESCE(b.preview, '') AS preview, {rcpt} AS rcpt, "
         "(COALESCE(b.attachments, '[]') NOT IN ('', '[]')) AS has_att FROM messages m "
         "LEFT JOIN bodies b ON b.folder = m.folder AND b.uid = m.uid "
         f"WHERE {where} ORDER BY m.date_ts DESC, m.uid DESC LIMIT ? OFFSET ?", (*args, limit, offset)
@@ -622,7 +654,6 @@ _HARD_HEADER = re.compile(r"[(\\:]")
 
 @lru_cache(maxsize=8192)
 def _recipients(header: str) -> tuple:
-    """((name, address), ...) of a To/Cc header."""
     if not header:
         return ()
     if len(header) > 4000 or _HARD_HEADER.search(header):      # the fast regex is quadratic on a long header
@@ -726,12 +757,10 @@ def contact_details(conn) -> dict:
 
 
 def trusted_addresses(conn) -> set:
-    """Addresses marked with the star (shown in Contacts and offered when writing a mail)."""
     return {r[0] for r in conn.execute("SELECT address FROM contact_edits WHERE trusted = 1 AND hidden = 0")}
 
 
 def contact_photo(conn, address: str):
-    """Photo bytes saved for one contact (or None) - cheaper than loading every contact's details."""
     row = conn.execute("SELECT photo FROM contact_edits WHERE address = ? AND hidden = 0",
                        (address.strip().lower(),)).fetchone()
     return row[0] if row is not None and row[0] else None
@@ -765,7 +794,6 @@ def has_body_twin(conn, folder: str, uid: int) -> bool:
 
 
 def copy_body_twin(conn, folder: str, uid: int, message_id: str) -> bool:
-    """Stores for folder/uid the text of the same mail (same Message-ID) downloaded for another folder."""
     if not message_id:
         return False
     b = conn.execute("SELECT * FROM bodies WHERE message_id = ? AND unsub_post >= 0 AND NOT (folder = ? AND uid = ?) "
@@ -826,7 +854,6 @@ def drop_bodies(conn):
 
 
 def disk_usage(account: str) -> int:
-    """Bytes the account takes on this computer: its database and its saved pictures."""
     base = _path(account)
     total = 0
     for path in (base, *(base.with_name(base.name + suffix) for suffix in ("-wal", "-shm"))):

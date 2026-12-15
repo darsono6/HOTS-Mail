@@ -29,7 +29,7 @@ log = _log.get("icons")
 _DIR = SETTINGS_PATH.parent / "icons_v2"
 _DDG = "https://icons.duckduckgo.com/ip3/{}.ico"
 _GOOGLE = "https://www.google.com/s2/favicons?sz=128&domain={}"
-SOURCES = ("ddg", "google")     # where logos come from (Options -> Advanced)
+SOURCES = ("ddg", "google")
 _MISS_DAYS = 7
 _MAX_QUEUE = 300
 _DOMAIN = re.compile(r"^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$")
@@ -76,7 +76,6 @@ hub = _Hub()
 
 
 def refresh_settings():
-    """Re-reads the options (call after one of them changed) and repaints."""
     global _logo_on
     _logo_on = setting_flag(load_settings(), "sender_icons", True)
     _pix.clear()
@@ -98,7 +97,6 @@ def icon_source() -> str:
 
 
 def set_icon_source(source: str):
-    """Saves the choice, forgets the logos fetched from the previous source and fetches them again."""
     if source not in SOURCES or source == icon_source():
         return
     settings = load_settings()
@@ -150,13 +148,12 @@ def _is_blank(img: QImage) -> bool:
     if len(seen) < 0.03 * n * n:
         return True
     if len(seen) < 0.97 * n * n:
-        return False        # a shape on a transparent background
+        return False
     return max(max(ch) - min(ch) for ch in zip(*seen)) < 24
 
 
 # ---------------------------------------------------------------- icons from the icon services
 def _decode_icon(data: bytes):
-    """QImage of the largest frame (ICO files hold several), or None."""
     buf = QBuffer()
     buf.setData(QByteArray(data))
     buf.open(QIODevice.ReadOnly)
@@ -238,7 +235,6 @@ def _manual_path(address: str):
 
 
 def _local(address: str):
-    """Photo already on disk (nothing to download): chosen by hand, own account's, or from Google Contacts."""
     ident = f"c:{address}"
     if ident not in _mem:
         img = _file_image(_manual_path(address))
@@ -262,7 +258,6 @@ def _file_image(path):
 
 
 def forget(address: str):
-    """A local picture of this address changed (contact photo, account photo): repaint everywhere."""
     _mem.pop(f"c:{(address or '').strip().lower()}", None)
     _pix.clear()
     hub.changed.emit()
@@ -305,7 +300,6 @@ def set_contact_photo(address: str, data: bytes):
 
 
 def logos_size() -> int:
-    """Bytes of the saved sender logos (the pictures chosen by hand are not counted: they are not a cache)."""
     try:
         return sum(f.stat().st_size for f in _DIR.glob("d_*") if f.is_file())
     except OSError:
@@ -313,7 +307,6 @@ def logos_size() -> int:
 
 
 def clear_logos():
-    """Deletes the saved logos, they are fetched again when needed. Photos chosen by hand stay."""
     with _lock:
         _queue.clear()
     try:
@@ -370,7 +363,7 @@ def _lookup(kind: str, key: str):
         if not img.isNull() and not _is_blank(img):
             _mem[ident] = img
             return img
-        png.unlink(missing_ok=True)      # unreadable, or a blank placeholder saved by an older version
+        png.unlink(missing_ok=True)
     miss = _DIR / f"{kind}_{key}.none"
     try:
         if miss.exists() and time.time() - miss.stat().st_mtime < _MISS_DAYS * 86400:
@@ -454,7 +447,7 @@ def _draw(img: QImage, size: int, photo: bool) -> QPixmap:
         p.setClipping(False)
     else:
         glyph, tone = _glyph(img)
-        disc = "#2b2b2b" if tone > 0.8 else "#ffffff" if tone < 0.25 else None   # coloured logos stand alone
+        disc = "#2b2b2b" if tone > 0.8 else "#ffffff" if tone < 0.25 else None
         if disc:
             p.setPen(Qt.NoPen)
             p.setBrush(QColor(disc))

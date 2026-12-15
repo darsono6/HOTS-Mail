@@ -119,7 +119,7 @@ class AccountPage(HOTSPage):
         self._photo_dirty = False
         self._photo_worker = None
         self._photo_tried = set()
-        self._footer_host = self.content_layout      # the page layout outside the scrolling form
+        self._footer_host = self.content_layout
         self.use_scroll_body()
         self._build()
 
@@ -251,7 +251,6 @@ class AccountPage(HOTSPage):
         self._fetch_profile_photo(acc)
 
     def _fetch_profile_photo(self, acc):
-        """A Google account without a picture gets the one from its Google profile (once)."""
         if (acc is None or acc.auth != "google" or self._photo or self._photo_worker is not None
                 or acc.email.lower() in self._photo_tried or account_photo_auto_done(acc.email)):
             return

@@ -49,7 +49,7 @@ _TRACK_URL = re.compile(
 _SAFE_SCHEMES = ("http", "https", "mailto")
 
 
-_ANCHOR = re.compile(r"<a\b[^<>]*?\bhref\s*=\s*(?:\"([^\"]*)\"|'([^']*)')[^<>]*>", re.I)       # the opening tag
+_ANCHOR = re.compile(r"<a\b[^<>]*?\bhref\s*=\s*(?:\"([^\"]*)\"|'([^']*)')[^<>]*>", re.I)
 _ANCHOR_END = re.compile(r"</a\s*>", re.I)
 _TAG = re.compile(r"<[^<>]*>")
 _SHOWN_SITE = re.compile(r"(?:https?://)?(?:www\.)?((?:[a-z0-9-]+\.)+[a-z]{2,})(?:[/?#:]\S*)?", re.I)
@@ -60,7 +60,6 @@ def _url_key(url: QUrl) -> str:
 
 
 def _collect_link_texts(html: str) -> dict:
-    """Maps each link address in a mail to the texts shown for it (to spot "bank.com" leading elsewhere)."""
     out = {}
     ends = [m.start() for m in _ANCHOR_END.finditer(html)]      # found once: a lazy `.*?</a>` per link is quadratic
     pos = 0
@@ -170,7 +169,7 @@ def _prepare_images(html: str, remote, block_trackers: bool = True):
     known = {}
     urls = []
     seen = set()
-    missing = set()   # counted once per picture, however many times the mail repeats it
+    missing = set()
     trackers = set()
 
     def tracker(src, tag=""):
@@ -455,8 +454,6 @@ class _RoundButton(QWidget):
 
 
 class _Veil(QWidget):
-    """Opaque cover in the colour of the mail view: hides the page re-laying itself out, then fades away."""
-
     def __init__(self, target: QWidget, color: str, hold_ms: int = 160):
         super().__init__(target.parentWidget())
         self._target = target
@@ -507,7 +504,7 @@ def _clip_lines(text: str, font, width: int, max_lines: int) -> str:
         return text
     layout = QTextLayout(text, font)
     option = QTextOption()
-    option.setWrapMode(QTextOption.WordWrap)          # the way QLabel breaks lines: never inside a word
+    option.setWrapMode(QTextOption.WordWrap)
     layout.setTextOption(option)
     spans = []
     layout.beginLayout()
@@ -557,7 +554,7 @@ class _SubjectLabel(QLabel):
 
 
 class ReaderView(QWidget):
-    image_account = ""      # the account whose mail is shown: its folder on disk keeps the pictures
+    image_account = ""
 
     attachment_requested = Signal(int)
     attachment_hovered = Signal(int, object)
@@ -741,7 +738,6 @@ class ReaderView(QWidget):
             self._fit_column()
 
     def veil(self, hold_ms: int = 160):
-        """Call right before the reader is resized: the new layout is shown only when it has settled."""
         if not self._view.isVisible():
             return
         if self._veil is not None and shiboken6.isValid(self._veil):
@@ -749,7 +745,6 @@ class ReaderView(QWidget):
         self._veil = _Veil(self._view, DARK["bg2"], hold_ms)
 
     def _freeze(self, ms: int = 350):
-        """Header and body of the next mail appear together: the old picture stays until the new page is ready."""
         self.setUpdatesEnabled(False)
         self._thaw_timer.start(ms)
 

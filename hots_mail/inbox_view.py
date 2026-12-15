@@ -14,17 +14,17 @@ from PySide6.QtWidgets import (
     QListView, QAbstractItemView, QStyledItemDelegate, QStyle, QSplitter, QToolTip, QPushButton,
 )
 
-from .constants import DARK, UNIFIED_ACCOUNT, all_accounts_tint, load_settings, save_settings
+from .constants import DARK, UNIFIED_ACCOUNT, load_settings, save_settings
 from .i18n import T
 from .icons import FIF
 from .ui_parts import IconWidget, list_card_colors
 from . import db, sender_icons
 from .cat import HintCat
-from .contact_photo import ACCOUNT_AVATAR, account_avatar
+from .contact_photo import ACCOUNT_AVATAR, account_avatar, account_avatars_enabled
 from .home_page import _FILTERS, Elided, _background_paths, _cover, account_color, avatar_for, row_auth
 from .i18n import current_lang
 from .reader_view import ReaderView
-from .folders import display_name, sort_key
+from .folders import INBOX, display_name, sort_key
 from .widgets_qt import (
     HOTSButton, HOTSContextMenu, SmoothWheel, TransparentToolButton, attach_fluent_tip, colored_svg_icon,
     attach_line_edit_context_menu, fade_line_style,
@@ -32,7 +32,6 @@ from .widgets_qt import (
 
 
 def _counts_label(unread: int, total: int) -> str:
-    """"  (unread / all)" next to a folder name, the same everywhere; nothing for an empty folder."""
     total = max(total, unread)
     return f"  ({unread} / {total})" if total else ""
 
@@ -51,8 +50,6 @@ def _snooze_options() -> list:
 
 
 class _ZeroPanel(QWidget):
-    """Empty-list area; for inbox zero it shows a random calm background picture."""
-
     def __init__(self):
         super().__init__()
         self._paths = _background_paths()
@@ -109,9 +106,9 @@ class _SyncRing(QWidget):
     """A soft ring around `anchor` (the account avatar) that gently pulses while the mailbox is synchronised.
     It fades in when a synchronisation starts and fades out when it ends, so it never appears or vanishes abruptly."""
 
-    MARGIN = 3              # how far the ring reaches beyond the anchor
-    PULSE_SECONDS = 2.0     # one slow breath
-    FADE_IN = 0.45          # seconds
+    MARGIN = 3
+    PULSE_SECONDS = 2.0
+    FADE_IN = 0.45
     FADE_OUT = 0.9
     ALPHA_LOW, ALPHA_HIGH = 60, 205
 
@@ -120,8 +117,8 @@ class _SyncRing(QWidget):
         self._anchor = anchor
         self._color = QColor(color)
         self._active = False
-        self._level = 0.0           # 0 = invisible, 1 = fully shown; moves smoothly towards the wanted state
-        self._origin = 0.0          # when the current pulse series began (so it always starts from the dim phase)
+        self._level = 0.0
+        self._origin = 0.0
         self._last = 0.0
         self.setAttribute(Qt.WA_TransparentForMouseEvents)
         self._timer = QTimer(self)
@@ -165,16 +162,16 @@ class _SyncRing(QWidget):
         else:
             self._level = max(0.0, self._level - dt / self.FADE_OUT)
         if not self._active and self._level <= 0:
-            self._follow()          # fully faded out: stop and hide
+            self._follow()
         else:
             self.update()
 
     def paintEvent(self, _event):
         if self._level <= 0:
             return
-        shown = self._level * self._level * (3 - 2 * self._level)           # eased fade
+        shown = self._level * self._level * (3 - 2 * self._level)
         phase = (time.monotonic() - self._origin) / self.PULSE_SECONDS
-        pulse = (1 - math.cos(phase * 2 * math.pi)) / 2                      # 0..1, starts dim
+        pulse = (1 - math.cos(phase * 2 * math.pi)) / 2
         strength = shown * (self.ALPHA_LOW + (self.ALPHA_HIGH - self.ALPHA_LOW) * pulse) / 255
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
@@ -190,8 +187,8 @@ class _SyncRing(QWidget):
 
 
 _READER_COLUMN = 1000
-_CLOCK_DELAY_MS = 10_000      # the pill shows the time this long after the last button was hovered
-_CLOCK_OPACITY = 0.75         # the time is an ambient detail, a little dimmer than a hint
+_CLOCK_DELAY_MS = 10_000
+_CLOCK_OPACITY = 0.75
 _CLOCK_FADE_MS = 700
 
 
@@ -228,8 +225,8 @@ class _HoverHint(QFrame):
         self._anim.setEasingCurve(QEasingCurve.OutCubic)
 
         self._lay = lay
-        self._room = 10.0           # margin on the cat's end of the pill; glides to make room for the cat
-        self._cat_side = 1          # 1 = the cat sits on the left end of the pill, -1 = on the right end
+        self._room = 10.0
+        self._cat_side = 1
         self._margin_anim = QVariantAnimation(self)
         self._margin_anim.setEasingCurve(QEasingCurve.InOutCubic)
         self._margin_anim.valueChanged.connect(self._set_room)
@@ -238,20 +235,20 @@ class _HoverHint(QFrame):
         self._clock_timer = QTimer(self)
         self._clock_timer.setSingleShot(True)
         self._clock_timer.timeout.connect(self._show_clock)
-        self._cat = HintCat(self)   # a visitor after a few minutes of inactivity; see cat.py
+        self._cat = HintCat(self)
         self._cat.presence.connect(self._on_cat)
 
     def cat_event(self, kind: str, n: int = 1):
-        """Tells the cat what just happened in the app (see HintCat.notify)."""
         self._cat.notify(kind, n)
 
+    def cat_welcome(self):
+        self._cat.welcome()
+
     def _on_cat(self, present: bool):
-        """The cat sits at one end of the pill (usually the left, sometimes the right): the text glides
-        away from it while it is there."""
         self._margin_anim.stop()
         if present:
             side = self._cat.side()
-            if side != self._cat_side:          # it picked the other end this time
+            if side != self._cat_side:
                 self._cat_side = side
                 self._room = 10.0
                 self._apply_margins()
@@ -282,6 +279,13 @@ class _HoverHint(QFrame):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self._cat.setGeometry(self.rect())
+
+    def mouseDoubleClickEvent(self, event):
+        if event.button() == Qt.LeftButton and self._cat.hit(event.position().toPoint()):
+            self._cat.shoo()
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
 
     def _fade_to(self, target: float, ms: int = 160):
         self._anim.stop()
@@ -318,7 +322,6 @@ class _HoverHint(QFrame):
             self._clock_timer.start(_CLOCK_DELAY_MS)
 
     def _show_clock(self):
-        """Some seconds after a button was left the pill shows the time; hovering a button replaces it."""
         if not self.isVisible():
             self._clock_on = False
             self._shown = ""
@@ -326,9 +329,9 @@ class _HoverHint(QFrame):
             self._opacity.setOpacity(0.0)
             return
         now = QTime.currentTime()
-        self._clock_timer.start((60 - now.second()) * 1000 - now.msec() + 50)    # next full minute
+        self._clock_timer.start((60 - now.second()) * 1000 - now.msec() + 50)
         text = QLocale(current_lang()).toString(now, QLocale.ShortFormat)
-        if self._clock_on:   # the minute changed: the digits just change, without any flicker
+        if self._clock_on:
             self._shown = text
             self._fit(text)
         else:
@@ -492,7 +495,7 @@ class _RowDelegate(QStyledItemDelegate):
     HEIGHT = 80
     HEAD = 30
     AVATAR = 40
-    BTN = 26                                   # hover quick-action buttons (Spark style)
+    BTN = 26
     ACTIONS = (("snooze", FIF.HISTORY), ("delete", FIF.DELETE))
 
     def __init__(self, parent=None):
@@ -621,7 +624,6 @@ class _RowDelegate(QStyledItemDelegate):
         y = card.top() + 6
 
         if option.state & QStyle.State_MouseOver:
-            # Spark-style quick actions take the place of the date while the mouse is over the row
             date_w = self.actions_width()
             buttons = self.buttons(card)
             first, last = buttons[0][1], buttons[-1][1]
@@ -666,8 +668,6 @@ class _RowDelegate(QStyledItemDelegate):
 
 
 class _QuickActionFilter(QObject):
-    """Hover buttons on message rows: hit-testing, cursor, tooltip and clicks (the click never selects the row)."""
-
     def __init__(self, view):
         super().__init__(view._list.viewport())
         self._v = view
@@ -726,7 +726,7 @@ class _DeleteKeyFilter(QObject):
 
 
 class InboxView(QWidget):
-    BADGE = 26   # account avatar in the status bar
+    BADGE = 26
     action = Signal(str)
     search_changed = Signal(str)
     _rows_search = None     # the search the rows on the list were loaded for (None: not known)
@@ -740,16 +740,18 @@ class InboxView(QWidget):
     mailto_requested = Signal(str)
     account_chosen = Signal(str)
     account_edit_chosen = Signal(str)
-    snooze_chosen = Signal(object)  # unix time the messages should come back
-    category_chosen = Signal(str)   # people / newsletters / notifications, or auto
+    account_changed = Signal()
+    snooze_chosen = Signal(object)
+    category_chosen = Signal(str)
     reader_closed = Signal()
     reader_mode_changed = Signal()
     inbox_zero = Signal()
     page_step = Signal(int)   # -1 = newer page, +1 = older page
     page_edge = Signal(int)   # -1 = first (newest) page, +1 = last (oldest) page
-    view_filter_changed = Signal()   # category / unread only / flagged only changed: the list is read again with it
+    view_filter_changed = Signal()
 
-    _ROLE_ICONS = {"inbox": FIF.MAIL, "sent": FIF.SHARE, "drafts": FIF.EDIT, "trash": FIF.DELETE, "junk": FIF.ALERT}
+    _ROLE_ICONS = {"inbox": FIF.MAIL, "sent": FIF.SHARE, "drafts": FIF.EDIT, "trash": FIF.DELETE, "junk": FIF.ALERT,
+                   "archive": FIF.ARCHIVE}
 
     _LEFT = (
         ("back", FIF.BACK, "mail_back"),
@@ -771,7 +773,7 @@ class InboxView(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._total = 0   # messages in the current folder on the server
+        self._total = 0
         self._flag_on = False
         self._forced = None   # while a hover button acts, the message it belongs to replaces the selection
         self.setObjectName("inboxWidget")
@@ -944,7 +946,7 @@ class InboxView(QWidget):
         btn.setFixedSize(46, 46)
         btn.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
         btn.clicked.connect(lambda _c=False, n=name, b=btn: self._on_tool(n, b))
-        _HoverFilter(btn, hint, icon, T(label_key))
+        btn.hover_filter = _HoverFilter(btn, hint, icon, T(label_key))
         return btn
 
     def _build_toolbar(self) -> QWidget:
@@ -996,7 +998,7 @@ class InboxView(QWidget):
 
         self._account_text = ""
         self._account_unified = False
-        self._acct_badge = _ClickableLabel()    # the account's round avatar; its address is in the tooltip
+        self._acct_badge = _ClickableLabel()
         self._acct_badge.setCursor(Qt.PointingHandCursor)
         self._acct_badge.clicked.connect(self._open_status_folder_menu)
         self._acct_badge.setFixedSize(self.BADGE + 2, self.BADGE + 2)
@@ -1005,7 +1007,7 @@ class InboxView(QWidget):
         self._acct_badge.hide()
         lay.addWidget(self._acct_badge)
         self._sync_ring = _SyncRing(bar, self._acct_badge, DARK["accent"])
-        self._acct_name = _ClickableLabel("")   # shown instead of the avatar when the "account avatars" option is off
+        self._acct_name = _ClickableLabel("")
         self._acct_name.setStyleSheet(f"color: {DARK['fg2']}; font-size: 10pt; background: transparent;")
         self._acct_name.setCursor(Qt.PointingHandCursor)
         self._acct_name.clicked.connect(self._open_status_folder_menu)
@@ -1175,14 +1177,15 @@ class InboxView(QWidget):
 
     def _open_filter_menu(self, anchor):
         mark = lambda on: "  ✓" if on else ""
+        by_category = not (self._unread_only or self._flagged_only)
         items = [(FIF.PLAY, DARK["accent"], T("mail_triage"), lambda: self.action.emit("triage"))]
-        items += [(glyph, DARK["accent"], T("home_filter_" + key) + mark(key == self._category),
-                  lambda k=key: self.set_view(k, self._unread_only, self._flagged_only))
+        items += [(glyph, DARK["accent"], T("home_filter_" + key) + mark(by_category and key == self._category),
+                  lambda k=key: self.set_view(k, False))
                  for key, glyph in sorted(_FILTERS, key=lambda f: f[0] != "all")]
         items.append((FIF.DOT, DARK["accent"], T("mail_unread_only") + mark(self._unread_only),
-                      lambda: self.set_view(self._category, not self._unread_only, self._flagged_only)))
-        items.append((FIF.STAR, DARK["accent"], T("mail_flagged_only") + mark(self._flagged_only),
-                      lambda: self.set_view(self._category, self._unread_only, not self._flagged_only)))
+                      lambda: self.set_view("all", True)))
+        items.append((FIF.HEART, DARK["accent"], T("mail_flagged_only") + mark(self._flagged_only),
+                      lambda: self.set_view("all", False, True)))
         menu = HOTSContextMenu(anchor, items)
         self._filter_menu = menu
         self._popup_below(menu, anchor)
@@ -1201,6 +1204,7 @@ class InboxView(QWidget):
 
     def _on_icons_changed(self):
         self._delegate.reset_avatars()
+        self._update_account_badge()
         self._list.viewport().update()
 
     def set_accounts(self, emails: list, active: str):
@@ -1329,9 +1333,10 @@ class InboxView(QWidget):
         self._current_folder = current
         role = next((r for n, r, _u, _t in entries if n == current), "")
         self._current_role = role
+        self._update_folder_badge()
         self._refresh_title()
         self._reader.set_draft_mode(role == "drafts")
-        for name in ("reply", "reply_all", "forward"):   # a draft is edited, not answered
+        for name in ("reply", "reply_all", "forward"):
             self._tools[name].setVisible(role != "drafts")
 
     def _refresh_title(self):
@@ -1362,13 +1367,12 @@ class InboxView(QWidget):
         self._refresh_title()
 
     def _pager_button(self, tip_key: str, signal, value: int, mirror: bool = False, double: bool = False):
-        """An arrow (or a double arrow for first/last page) that emits `signal(value)`."""
         btn = TransparentToolButton(FIF.BACK)
         btn.setFixedSize(34, 34)
         dpr = self.devicePixelRatioF()
         pix = colored_svg_icon(FIF.BACK, QColor(DARK["accent"]), sizes=(18,)).pixmap(QSize(18, 18), dpr)
         shift = 6
-        if double:   # two chevrons side by side
+        if double:
             offset = round(shift * dpr)
             canvas = QPixmap(pix.width() + offset, pix.height())
             canvas.fill(Qt.transparent)
@@ -1392,6 +1396,9 @@ class InboxView(QWidget):
     @property
     def reader_from_list(self) -> bool:
         return self._reader_from_list
+
+    def cat_welcome(self):
+        self._hint.cat_welcome()
 
     def set_reader_mode(self, enabled: bool, from_list: bool = False):
         if enabled != self._reader_mode and self.isVisible():
@@ -1507,7 +1514,6 @@ class InboxView(QWidget):
         self._open_snooze_menu(self._tools["move"])
 
     def set_syncing(self, on: bool):
-        """A soft ring pulses around the account avatar while a synchronisation runs."""
         self._sync_ring.set_active(on)
         if on:
             self._hint.cat_event("sync")
@@ -1529,22 +1535,29 @@ class InboxView(QWidget):
             return 0
         return sum(1 for r in rows[:first_old] if r["unread"])
 
-    def has_avatar(self) -> bool:
+    def has_badge(self) -> bool:
         return not self._acct_badge.isHidden()
 
-    def _update_account_badge(self):
-        text, pix = self._account_text, None
-        if text and self._account_unified:
-            pix = colored_svg_icon(FIF.PERSON, QColor(all_accounts_tint()), sizes=(22,)).pixmap(
+    def chosen_account(self) -> str:
+        return "" if self._account_unified else self._account_text
+
+    def _update_folder_badge(self):
+        shown = bool(self._account_text)
+        if shown:
+            folder = self._current_folder or INBOX
+            role = self._current_role or ("inbox" if folder == INBOX else "")
+            pix = colored_svg_icon(self._ROLE_ICONS.get(role, FIF.FOLDER), QColor(DARK["accent"]), sizes=(22,)).pixmap(
                 QSize(22, 22), self.devicePixelRatioF())
-        elif text:
-            pix = account_avatar(text, self.BADGE)
-        if pix is not None:
             self._acct_badge.setPixmap(pix)
-            attach_fluent_tip(self._acct_badge, text, width=300)
-        self._acct_badge.setVisible(pix is not None)
-        self._acct_name.setText(text if pix is None else "")
-        self._acct_name.setVisible(pix is None and bool(text))
+            attach_fluent_tip(self._acct_badge, f"{display_name(folder, role)}  ·  {self._account_text}", width=300)
+        self._acct_badge.setVisible(shown)
+
+    def _update_account_badge(self):
+        named = bool(self.chosen_account()) and not account_avatars_enabled()
+        self._acct_name.setText(self._account_text if named else "")
+        self._acct_name.setVisible(named)
+        self._update_folder_badge()
+        self.account_changed.emit()
 
     def set_account(self, email: str, unified: bool = False):
         """`email` is the chosen account (or the "All accounts" label when `unified`)."""
@@ -1619,9 +1632,23 @@ class InboxView(QWidget):
         self._category = category
         self._unread_only = unread_only
         self._flagged_only = flagged_only
+        self._update_filter_button()
         self._render()
         if changed:
             self.view_filter_changed.emit()
+
+    def _update_filter_button(self):
+        if self._unread_only:
+            icon, key = FIF.DOT, "mail_unread_only"
+        elif self._flagged_only:
+            icon, key = FIF.HEART, "mail_flagged_only"
+        elif self._category != "all":
+            icon, key = dict(_FILTERS)[self._category], "home_filter_" + self._category
+        else:
+            icon, key = FIF.FILTER, "mail_filter"
+        button = self._tools["filter"]
+        button.set_icon(icon)
+        button.hover_filter._text = T(key)
 
     def _render(self):
         query = self._search_edit.text().strip().lower()
@@ -1683,7 +1710,6 @@ class InboxView(QWidget):
             self._body.setText(T("mail_no_messages") if self._has_account else T("mail_no_account"))
         self._sub.setVisible(zero)
         self._add_btn.setVisible(not self._has_account)
-        # the calm picture of an empty inbox spreads over the whole area, the list and the reader together
         self._show_reader(self._has_account and not (scenic and not self._reader_mode))
         if emptied:
             self._empty.fade_in()

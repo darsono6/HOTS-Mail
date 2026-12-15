@@ -16,7 +16,7 @@ from PySide6.QtGui import QIcon, QPixmap, QCursor, QGuiApplication, QImageReader
 
 from .icons import FIF
 from .ui_parts import IndeterminateProgressRing, InfoBanner
-from .nav_rail import NavRail
+from .nav_rail import NavRail, NavTile
 from .frameless import FramelessWindow, TITLE_BAR_HEIGHT
 from .home_page import HomePage, avatar_for, row_auth
 from .notification_popup import NotificationPopup
@@ -25,7 +25,7 @@ from . import accounts, codes, db, google_contacts, imap_session, mailto, sender
 from .eml_view import EmlWindow
 from .notice_toast import NoticeToast
 from .undo_toast import UndoToast
-from .contact_photo import set_account_photo
+from .contact_photo import account_avatar_hq, set_account_photo
 from .fullscreen import fullscreen_app_active
 from . import log
 from .sync import (WINDOW, SyncWorker, WarmWorker, BodyWorker, ActionWorker, AttachmentWorker, FreeSpaceWorker,
@@ -47,9 +47,9 @@ from .i18n import T, set_lang, current_lang, pick_lang
 _NO_ARCHIVE = ("archive", "trash", "drafts", "sent")
 _UNDO_MS = 6000
 _KEY_SPAN = 10 ** 10  # list key of a mail in the shared inbox = account index * span + uid
-_WARM_ROLES = ("junk", "trash", "sent", "drafts", "archive")   # folders downloaded in the background, smallest first
-_WARM_EVERY = 10 * 60       # seconds between two background passes over an account's folders once they are complete
-_WARM_RECHECK_MS = 2000     # while the foreground is busy the background pass just looks again in a moment
+_WARM_ROLES = ("junk", "trash", "sent", "drafts", "archive")
+_WARM_EVERY = 10 * 60
+_WARM_RECHECK_MS = 2000
 from .bg_tasks import start_bg_thread, is_shutting_down, register_qthread, register_wakeup
 from .widgets_qt import HOTSDialog, ask_save_path, downloads_path, enable_rounded_corners, quiet_faulthandler
 
@@ -73,7 +73,7 @@ _k32.SetEvent.argtypes = [ctypes.wintypes.HANDLE]
 def _parse_saved_geometry(geo_str: str):
     m = re.match(r"^(\d+)x(\d+)(?:\+(-?\d+)\+(-?\d+))?$", geo_str if isinstance(geo_str, str) else "")
     if not m:
-        return 1100, 700, None, None
+        return 0, 0, None, None
     w, h = int(m.group(1)), int(m.group(2))
     if m.group(3) is None:
         return w, h, None, None
@@ -191,8 +191,7 @@ class MailWindow(FramelessWindow):
 
         self.closeEvent = self._on_close_event
 
-        # The window is shown cloaked and revealed complete (no grey flash, no parts popping in one by one);
-        # `on_before_show` fades the splash screen out first and only then is the window revealed.
+        # The window is shown cloaked and revealed complete (no grey flash); `on_before_show` fades the splash out first.
         self._hidden_start = bool(start_hidden) and self._tray is not None
         if not self._hidden_start:
             self._locked = False
@@ -280,7 +279,9 @@ class MailWindow(FramelessWindow):
     def _apply_saved_geometry(self):
         w, h, x, y = _parse_saved_geometry(load_settings().get("geometry", ""))
         if w < self.MIN_WINDOW_SIZE[0] or h < self.MIN_WINDOW_SIZE[1]:
-            w, h, x, y = 1100, 700, None, None
+            screen = QGuiApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()
+            area = screen.availableGeometry()
+            w, h, x, y = min(1024, area.width()), min(768, area.height()), None, None
         self.resize(w, h)
         if x is not None and y is not None and _geometry_fits_on_screen(x, y, w, h):
             self.move(x, y)
@@ -450,7 +451,8 @@ class MailWindow(FramelessWindow):
         self._rail.add_tile("options", FIF.SETTING, T("btn_options"),
                             on_click=self._nav(self._open_options, "options"), bottom=True)
         self._rail.set_current("home")
-        self._sync_accounts_tint()
+        self._inbox.account_changed.connect(self._sync_accounts_tile)
+        self._sync_accounts_tile()
 
     def _build_views(self):
         self._main_widget = HomePage(filter_key=self._settings.get("home_filter", "people"))
@@ -490,14 +492,14 @@ class MailWindow(FramelessWindow):
         saved = str(self._settings.get("active_account", "")).lower()
         self._account = next((a for a in self._accounts if a.email.lower() == saved),
                              self._accounts[0] if self._accounts else None)
-        self._sync_worker = None       # the account on screen
-        self._bg_worker = None         # the other accounts, one after another - a slow one never holds up the one on screen
+        self._sync_worker = None
+        self._bg_worker = None
         self._resync = False
-        self._space_worker = None      # freeing disk space of an account
-        self._download_ticker = QTimer(self)      # keeps the progress of a download moving between two pieces
+        self._space_worker = None
+        self._download_ticker = QTimer(self)
         self._download_ticker.setInterval(150)
         self._download_ticker.timeout.connect(self._tick_downloads)
-        self._extra_folders = []       # folders to bring up to date at the next synchronisation (move/delete targets)
+        self._extra_folders = []
         self._bg_queue = []
         self._warm_worker = None
         self._warm = {}         # account -> {"phase": 0 headers / 1 message text, "due": time of the next pass}
@@ -508,6 +510,7 @@ class MailWindow(FramelessWindow):
         self._pending_body = None
         self._folder = INBOX
         self._action_queue = []
+        self._woken_tried = {}
         self._removal = None
         self._removal_what = ""
         self._triage = False
@@ -536,14 +539,14 @@ class MailWindow(FramelessWindow):
         self._from_contacts = False
         self._unified = False
         self._role = "inbox"        # folder shown in the combined inbox, chosen by role because names differ per account
-        self._page = 0              # page of WINDOW messages shown in the current folder
-        self._search = ""           # text in the search box: looks through every stored message, not only one page
+        self._page = 0
+        self._search = ""
         self._search_timer = QTimer(self)
         self._search_timer.setSingleShot(True)
         self._search_timer.setInterval(250)
         self._search_timer.timeout.connect(self._reload_mail)
-        self._want_page = None      # page waiting for its older messages to be downloaded
-        self._backfill_text = ""    # progress shown while the rest of a folder's history is being downloaded
+        self._want_page = None
+        self._backfill_text = ""
         self._page_key = None
         self._unified_total = 0
         self._att_jobs = {}
@@ -554,7 +557,7 @@ class MailWindow(FramelessWindow):
         self._thumb_jobs = {}
         self._thumb_hover = None
         self._thumb_popup = None
-        self._thumb_loading = None          # small spinner shown while the picture is being downloaded
+        self._thumb_loading = None
         self._thumb_loading_card = None
         self._thumb_loading_timer = QTimer(self)
         self._thumb_loading_timer.setInterval(250)
@@ -584,7 +587,7 @@ class MailWindow(FramelessWindow):
             QTimer.singleShot(3000, self._restart_idle)
             QTimer.singleShot(2000, sender_icons.import_manual_photos)
             QTimer.singleShot(8000, google_contacts.start)
-            QTimer.singleShot(4000, lambda: self._contacts_page.reload_async())     # the Contacts page is ready before it is opened
+            QTimer.singleShot(4000, lambda: self._contacts_page.reload_async())
 
     def _db(self):
         return db.connect(self._account.email)
@@ -599,7 +602,6 @@ class MailWindow(FramelessWindow):
         self._save_settings_merged(active_account=acc.email if acc else "", unified_inbox=False)
         self._inbox.set_accounts([a.email for a in self._accounts], acc.email if acc else "")
         self._inbox.set_account(acc.email if acc else "")
-        self._sync_accounts_tint()
         self._inbox.set_reader_mode(False)
         self._inbox.clear_selection()
         self._reload_mail()
@@ -621,9 +623,8 @@ class MailWindow(FramelessWindow):
             QTimer.singleShot(0, lambda: HOTSDialog.error(
                 self, T("sync_err_title"), T("sync_err_msg", email=email, reason=friendly(raw, details=True))))
 
-    # ---- shared inbox: one list with the mail of all accounts.
-    # The list key of a mail is account index * _KEY_SPAN + uid; the account that owns the
-    # selected mail becomes the active one, so all single-message code keeps working unchanged.
+    # ---- shared inbox: one list with the mail of all accounts; the account that owns the
+    # selected mail becomes the active one, so all single-message code keeps working
     def _account_index(self, email: str) -> int:
         for i, a in enumerate(self._accounts):
             if a.email.lower() == email.lower():
@@ -634,7 +635,6 @@ class MailWindow(FramelessWindow):
         return self._account_index(email) * _KEY_SPAN + uid if self._unified else uid
 
     def _vk(self, uid: int) -> int:
-        """uid of a mail of the active account -> key used by the list."""
         return self._key_for(self._account.email, uid) if self._account else uid
 
     def _split_key(self, key: int):
@@ -666,11 +666,14 @@ class MailWindow(FramelessWindow):
             groups.setdefault(r["email"], []).append(r)
         return groups
 
-    def _sync_accounts_tint(self):
-        """The 'Accounts' button is coloured while the combined inbox ("All accounts") is shown."""
-        rail = getattr(self, "_rail", None)
-        if rail is not None:   # the combined inbox can be restored while the views are built, before the rail exists
-            rail.set_tile_tint("accounts", all_accounts_tint() if self._unified else None)
+    def _sync_accounts_tile(self):
+        email = self._inbox.chosen_account()
+        tile = self._rail.tile("accounts")
+        tile.set_tint(all_accounts_tint() if self._unified else None)
+        tile.set_picture(account_avatar_hq(email, 30, self.devicePixelRatioF()) if email else None)
+        tile.default_tip = email or T("mail_accounts")
+        if tile.isEnabled():
+            tile.set_tip(tile.default_tip)
 
     def _enter_unified(self, save: bool = True):
         self._unified = True
@@ -682,7 +685,6 @@ class MailWindow(FramelessWindow):
             self._save_settings_merged(unified_inbox=True)
         self._inbox.set_accounts([a.email for a in self._accounts], UNIFIED_ACCOUNT)
         self._inbox.set_account(T("mail_all_accounts"), unified=True)
-        self._sync_accounts_tint()
         self._inbox.set_reader_mode(False)
         self._inbox.clear_selection()
         self._reload_mail()
@@ -700,8 +702,8 @@ class MailWindow(FramelessWindow):
 
     def _unified_rows(self):
         rows = []
-        roles = {"inbox": 0}   # unread count per folder role, summed over the accounts
-        totals = {}            # number of messages per folder role, summed over the accounts
+        roles = {"inbox": 0}
+        totals = {}
         view = self._inbox.view_filter()
         narrowed = bool(self._search or any(view.values()))
         offset = 0 if narrowed else self._page * WINDOW
@@ -840,8 +842,7 @@ class MailWindow(FramelessWindow):
         self._sync_rail()
 
     def _delete_contact_messages(self, addresses: list):
-        """Contacts -> Delete 'together with all their messages': everything received from these addresses goes
-        to the Trash (messages already in the Trash, or accounts without one, are deleted for good)."""
+        """Moves everything received from these addresses to the Trash (deleted for good if already there or no Trash)."""
         keys = sorted({a.strip().lower() for a in addresses if a.strip()})
         if not keys:
             return
@@ -881,7 +882,6 @@ class MailWindow(FramelessWindow):
         self._sync_rail()
 
     def _on_send_failed(self):
-        """The message did not go and its page is not on screen: it is shown again, with the text and the reason."""
         if is_shutting_down() or not shiboken6.isValid(self):
             return
         self._restore_and_activate()
@@ -952,8 +952,6 @@ class MailWindow(FramelessWindow):
 
     def _go_inbox(self):
         self._inbox.set_reader_mode(False)
-        if self.stackedWidget.currentWidget() is not self._inbox:
-            self._inbox.set_view("all", False)
         self.switchTo(self._inbox)
         self._sync_rail()
 
@@ -971,6 +969,7 @@ class MailWindow(FramelessWindow):
 
     def _search_from_home(self):
         self._go_inbox()
+        self._inbox.set_view("all", False)
         self._inbox.focus_search()
 
     def _reload_mail(self, refresh_list: bool = True):
@@ -1006,7 +1005,7 @@ class MailWindow(FramelessWindow):
             if self._page_key != (self._account.email, self._folder):
                 self._page_key, self._page, self._want_page = (self._account.email, self._folder), 0, None
             view = self._inbox.view_filter()
-            narrowed = bool(self._search or any(view.values()))     # a search or a filter: all matches, not one page
+            narrowed = bool(self._search or any(view.values()))
             if narrowed:
                 rows = db.messages(conn, self._folder, 1000, search=self._search, **view)
             else:
@@ -1103,7 +1102,6 @@ class MailWindow(FramelessWindow):
         self._go_page(max(0, self._page + step))
 
     def _page_edge(self, edge: int):
-        """First (newest) or last (oldest) page of the folder."""
         if self._account is None:
             return
         page = 0
@@ -1136,7 +1134,6 @@ class MailWindow(FramelessWindow):
         self._reload_mail()
 
     def _refresh_home(self):
-        """The home page is a shared inbox: the newest mail from all accounts."""
         key = self._main_widget.filter_key
         category = "" if key == "all" else key
         self._home_gen += 1
@@ -1178,7 +1175,6 @@ class MailWindow(FramelessWindow):
         )
 
     def _delete_from_home(self, email: str, uid: int):
-        """Bin icon on a home-page row: to the Trash, or for good when the account has no Trash."""
         trash = self._folder_by_role("trash", email)
         if trash is None and not HOTSDialog.ask(self, T("mail_delete"), T("mail_delete_confirm")):
             return
@@ -1186,7 +1182,6 @@ class MailWindow(FramelessWindow):
         self._reload_mail()
 
     def _mark_home_read(self):
-        """Marks every unread inbox message of the home page's current category as read."""
         key = self._main_widget.filter_key
         category = "" if key == "all" else key
         found = []
@@ -1245,6 +1240,7 @@ class MailWindow(FramelessWindow):
         if row is None:
             reader.show_placeholder()
             return
+        self._forget_woken(self._account.email, self._folder, [uid])
         if body is not None and body["unsub_post"] >= 0:
             reader.show_message(row, body)
             self._warm_attachments(body)
@@ -1322,7 +1318,6 @@ class MailWindow(FramelessWindow):
             self._inbox.reader.show_error(row, friendly(error, sep=" "))
 
     def _on_body_gone(self, uid: int):
-        """The server no longer has this message: forget the stored copy now instead of showing an error."""
         if is_shutting_down() or not shiboken6.isValid(self):
             return
         worker = self._body_worker
@@ -1350,7 +1345,6 @@ class MailWindow(FramelessWindow):
             QTimer.singleShot(0, lambda: self._open_message(pending[2]))
 
     def _warm_attachments(self, body):
-        """A mail with attachments is open: their connection is opened now, not at the first hover or click."""
         if self._account is None or not json.loads(body["attachments"] or "[]"):
             return
         password = accounts.get_password(self._account.email)
@@ -1396,7 +1390,6 @@ class MailWindow(FramelessWindow):
             self._thumb_popup.hide()
 
     def _show_thumb_loading(self, card):
-        """A big picture takes a while to download: show a small spinner where the preview will appear."""
         if not shiboken6.isValid(card) or not self._cursor_on_card(card):
             return
         if self._thumb_loading is None:
@@ -1625,8 +1618,7 @@ class MailWindow(FramelessWindow):
 
     @staticmethod
     def _shown_percent(job) -> int:
-        """The progress arrives one downloaded piece at a time: between two pieces it is carried on at the speed
-        measured so far, never further than the piece being downloaded can reach, so the number moves smoothly."""
+        """Progress arrives one piece at a time; between pieces it is extrapolated at the measured speed, never beyond the current piece."""
         percent = job["percent"]
         if percent >= 100:
             return 100
@@ -1882,7 +1874,7 @@ class MailWindow(FramelessWindow):
             return
         self._inbox.clear_selection()
         self._inbox.select_uid(key)
-        self._inbox.set_reader_mode(self._inbox.selected_uid == key)
+        self._inbox.set_reader_mode(self._inbox.selected_uid == key, from_list=True)
         self._triage = self._inbox.reader_mode
 
     def _end_triage(self):
@@ -1966,11 +1958,14 @@ class MailWindow(FramelessWindow):
             return
         while self._action_queue:
             email, folder, uids, op, target = self._action_queue.pop(0)
+            if op == "read":
+                self._forget_woken(email, folder, uids)
             acc = accounts.get_account(email)
             password = accounts.get_password(email) if acc else ""
             if not password:
                 continue
             worker = ActionWorker(acc, password, folder, uids, op, target, self)
+            worker.finished_ok.connect(self._on_action_ok)
             worker.failed.connect(self._on_action_failed)
             worker.finished.connect(self._on_action_finished)
             register_qthread(worker)
@@ -1982,11 +1977,11 @@ class MailWindow(FramelessWindow):
         if is_shutting_down() or not shiboken6.isValid(self):
             return
         worker = self._action_worker
-        if worker is None:
+        if worker is None or worker.target == "wake":
             return
-        if worker.uids:     # only the messages the action touched are read again from the server
+        if worker.uids:
             schedule_repair(worker.acc.email, worker.folder, list(worker.uids))
-        else:               # "empty the folder": everything was removed locally, start the folder anew
+        else:
             conn = db.connect(worker.acc.email)
             try:
                 db.reset_folder(conn, worker.folder, 0)
@@ -2000,6 +1995,35 @@ class MailWindow(FramelessWindow):
             self._reload_mail()
         self._resync = True
 
+    def _on_action_ok(self):
+        worker = self._action_worker
+        if worker is not None and worker.target == "wake":
+            self._forget_woken(worker.acc.email, worker.folder, worker.uids)
+
+    def _forget_woken(self, email: str, folder: str, uids: list):
+        settings = load_settings()
+        items = settings.get("woken_unread", [])
+        left = [i for i in items if not (i[0] == email and i[1] == folder and i[2] in uids)]
+        if len(left) != len(items):
+            settings["woken_unread"] = left
+            save_settings(settings)
+
+    def _retry_woken(self, email: str):
+        pending = [i for i in load_settings().get("woken_unread", []) if i[0] == email]
+        if not pending or time.monotonic() - self._woken_tried.get(email, float("-inf")) < 60:
+            return
+        self._woken_tried[email] = time.monotonic()
+        conn = db.connect(email)
+        try:
+            for folder in {i[1] for i in pending}:
+                uids = [i[2] for i in pending if i[1] == folder]
+                db.set_unread_many(conn, folder, uids, True)
+                self._action_queue.append((email, folder, uids, "unread", "wake"))
+        finally:
+            conn.close()
+        self._reload_mail()
+        self._run_next_action()
+
     def _on_action_finished(self):
         worker, self._action_worker = self._action_worker, None
         if worker is not None:
@@ -2011,8 +2035,7 @@ class MailWindow(FramelessWindow):
             self._request_sync()
 
     def _remember_extra_folders(self, worker):
-        """After a move or delete the other folders holding the message (Trash, the target, and on Gmail the
-        All Mail copy) are brought up to date too, so they do not show stale mail until someone opens them."""
+        """After a move or delete the other folders holding the message (Trash, target, Gmail All Mail) are refreshed too."""
         if worker.op not in ("move", "delete", "empty") or self._account is None:
             return
         if worker.acc.email.lower() != self._account.email.lower():
@@ -2039,10 +2062,10 @@ class MailWindow(FramelessWindow):
         if not password:
             return
         self._last_sync = time.time()
-        self._inbox.set_syncing(True)       # the ring around the avatar replaces the "syncing…" text
+        self._inbox.set_syncing(True)
         if self._backfill_text:
             self._inbox.set_status(self._backfill_text)
-        elif not self._inbox.has_avatar():  # no avatar to turn around (the option is off): keep the text
+        elif not self._inbox.has_badge():
             self._inbox.set_status(T("mail_syncing", email=acc.email))
         self._warm_pause()
         folders = list(dict.fromkeys([INBOX, self._folder, *self._extra_folders]))
@@ -2087,7 +2110,6 @@ class MailWindow(FramelessWindow):
             watcher.stop()
 
     def _on_idle_change(self, email: str):
-        # The server says something changed in this inbox: sync it now.
         if is_shutting_down() or not shiboken6.isValid(self):
             return
         if self._account is not None and email.lower() == self._account.email.lower():
@@ -2099,7 +2121,6 @@ class MailWindow(FramelessWindow):
             self._start_next_bg()
 
     def _on_app_state(self, state):
-        # Back in the app after a while away: check for mail now instead of waiting for the timer.
         if (state == Qt.ApplicationState.ApplicationActive and self._account is not None
                 and not self._action_queue and time.time() - self._last_sync > 30):
             self._on_sync_timer()
@@ -2114,8 +2135,7 @@ class MailWindow(FramelessWindow):
             self._start_next_bg()
 
     def _set_sync_interval(self):
-        """IDLE tells about new mail in the inbox at once, so when it works for every account (and the inbox is
-        what is on screen) the timer is only a safety net and can be slower, which is gentler for the servers."""
+        """IDLE reports new mail at once, so when it works for every account the timer is only a safety net and can be slower."""
         watching = bool(self._idle) and len(self._idle) == len(self._accounts) and all(
             w.active for w in self._idle.values())
         inbox_shown = (self._role == "inbox") if self._unified else (self._folder == INBOX)
@@ -2142,7 +2162,6 @@ class MailWindow(FramelessWindow):
             worker.start()
 
     def _finished_worker(self):
-        """The synchronisation worker that emitted the signal being handled."""
         sender = self.sender()
         return sender if isinstance(sender, SyncWorker) else (self._sync_worker or self._bg_worker)
 
@@ -2153,16 +2172,17 @@ class MailWindow(FramelessWindow):
         if not getattr(worker, "bg", False):
             self._inbox.set_syncing(False)
         self._sync_retried = False
-        more = (result or {}).get("more") or {}   # folders whose older mail is still being downloaded
-        indexing = (result or {}).get("indexing") or {}   # folders whose text is still being downloaded for the search
+        more = (result or {}).get("more") or {}
+        indexing = (result or {}).get("indexing") or {}
         if worker is not None:
             self._note_sync_result(worker.acc)
+            self._retry_woken(worker.acc.email)
             try:
                 self._notify_new(worker.acc, result)
             except Exception:
                 log.get("app").exception("New-mail notification failed")
             if getattr(worker, "bg", False):
-                if more or indexing:   # keep filling this account's history in the background, without hurrying
+                if more or indexing:
                     QTimer.singleShot(400, lambda e=worker.acc.email: self._queue_bg(e))
                 if self._unified:
                     self._reload_mail()
@@ -2256,7 +2276,6 @@ class MailWindow(FramelessWindow):
         if self._bg_queue and self._bg_worker is None:
             QTimer.singleShot(0, self._start_next_bg)
         if worker is not None and getattr(worker, "backlog", False) and not is_shutting_down():
-            # the text of more mail is still waiting to be downloaded: carry on soon, not at the next timer tick
             QTimer.singleShot(15000, lambda e=worker.acc.email: self._prefetch_followup(e))
         self._warm_kick()
 
@@ -2271,10 +2290,8 @@ class MailWindow(FramelessWindow):
             if self._bg_worker is None:
                 self._start_next_bg()
 
-    # --- background download of the folders nobody has opened yet (Trash, Spam, Archive...) ---------------------
-    # One low-priority worker at a time, only while nothing else is going on; it steps aside the moment a normal
-    # synchronisation or action needs the connection and carries on afterwards. First the headers of every such
-    # folder (that gives the counts), then the message text for the search.
+    # --- background download of folders nobody has opened yet (Trash, Spam, Archive...): one
+    # low-priority worker at a time that steps aside when a normal sync or action needs the connection
 
     def _warm_kick(self, delay: int = 3000):
         if (not is_shutting_down() and shiboken6.isValid(self) and self._warm_worker is None
@@ -2290,8 +2307,7 @@ class MailWindow(FramelessWindow):
         return any(self._warm.get(a.email.lower(), {"due": 0.0})["due"] <= now for a in self._accounts)
 
     def _warm_folders(self, acc) -> list:
-        """Folders of this account that the background pass takes care of: not the inbox and not the one on screen
-        (normal synchronisation keeps those up to date)."""
+        """Folders the background pass takes care of: not the inbox and not the one on screen."""
         skip = {INBOX}
         if self._unified:
             skip.add(self._fol(acc.email))
@@ -2346,7 +2362,7 @@ class MailWindow(FramelessWindow):
             elif not result.get("more") and not result.get("indexing"):
                 state["phase"], state["due"] = 0, time.time() + _WARM_EVERY
         if not self._in_sizemove:
-            self._reload_mail(refresh_list=False)       # the counts next to the folder names are up to date now
+            self._reload_mail(refresh_list=False)
 
     def _on_warm_failed(self, _error: str):
         worker = self._warm_worker
@@ -2363,6 +2379,9 @@ class MailWindow(FramelessWindow):
 
     def _update_badge(self, force: bool = False):
         self._update_tray_tip()
+        rail = getattr(self, "_rail", None)
+        if rail is not None:
+            rail.set_tile_attention("inbox", bool(self._badge_count))
         if self.isVisible():
             self._badge.set_count(int(self.winId()), self._badge_count, force)
 
@@ -2408,7 +2427,7 @@ class MailWindow(FramelessWindow):
         self._focus_on, self._focus_auto = on, auto
         self._main_widget.set_focus(on, auto)
         if changed or force:
-            self._reload_mail()
+            self._refresh_home()
         self._update_tray_tip()
 
     def _snooze_selected(self, until_ts):
@@ -2444,7 +2463,11 @@ class MailWindow(FramelessWindow):
                     db.unsnooze(conn, folder, uids)
                     if alive:
                         db.set_unread_many(conn, folder, alive, True)
-                        self._action_queue.append((acc.email, folder, alive, "unread", ""))
+                        settings = load_settings()
+                        settings["woken_unread"] = settings.get("woken_unread", []) + [[acc.email, folder, u] for u in alive]
+                        save_settings(settings)
+                        self._woken_tried[acc.email] = time.monotonic()
+                        self._action_queue.append((acc.email, folder, alive, "unread", "wake"))
                         if folder == INBOX:
                             fresh += [dict(r) for r in rows]
                     woke = True
@@ -2494,7 +2517,7 @@ class MailWindow(FramelessWindow):
             shortcut = QShortcut(key, self)
             shortcut.activated.connect(self._go_back)
             self._shortcuts.append(shortcut)
-        self._page_history = []     # pages visited before the current one
+        self._page_history = []
         self._page_now = self.stackedWidget.currentWidget()
         self.stackedWidget.currentChanged.connect(self._track_page)
         QApplication.instance().installEventFilter(self)    # the mouse button also works above the mail view
@@ -2508,7 +2531,7 @@ class MailWindow(FramelessWindow):
 
     def _go_back(self):
         page = self.stackedWidget.currentWidget()
-        if page is self._compose_page:      # an open message is never closed by accident
+        if page is self._compose_page:
             return
         if page is self._inbox and self._inbox.go_back():
             return
@@ -2521,6 +2544,8 @@ class MailWindow(FramelessWindow):
                 return
 
     def eventFilter(self, obj, event):
+        if event.type() in (QEvent.KeyPress, QEvent.MouseButtonPress):
+            NavTile.by_tab = event.type() == QEvent.KeyPress and event.key() in (Qt.Key_Tab, Qt.Key_Backtab)
         if (event.type() in (QEvent.MouseButtonPress, QEvent.MouseButtonRelease)
                 and event.button() == Qt.BackButton and self.isActiveWindow()):
             if event.type() == QEvent.MouseButtonRelease:
@@ -2613,6 +2638,7 @@ class MailWindow(FramelessWindow):
         if self._notify_email:
             self._switch_account(self._notify_email)
             self._go_inbox()
+            self._inbox.set_view("all", False)
 
     def _quit_app(self):
         self._quitting = True
@@ -2802,9 +2828,14 @@ class MailWindow(FramelessWindow):
         )
         self.stackedWidget.addWidget(self._options_page)
 
+        self._support_page.cat_found.connect(self._on_cat_found)
         self.stackedWidget.currentChanged.connect(self._on_stack_changed)
         self._main_widget.backdrop_dark.connect(lambda _dark: self._sync_caption_tone())
         self._sync_caption_tone()
+
+    def _on_cat_found(self):
+        self._options_page.reveal_cat()
+        self._inbox.cat_welcome()
 
     def switchTo(self, page):
         top = 0 if page is getattr(self, "_main_widget", None) else TITLE_BAR_HEIGHT
@@ -2908,7 +2939,7 @@ class MailWindow(FramelessWindow):
             pass
 
         python = sys.executable
-        args = sys.argv[1:]
+        args = []
         is_frozen = getattr(sys, "frozen", False) or "__compiled__" in globals()
         if is_frozen:
             python = sys.argv[0]
@@ -2924,7 +2955,7 @@ class MailWindow(FramelessWindow):
                 elif pkg:
                     ok = QProcess.startDetached(python, ["-m", pkg] + args)
                 else:
-                    ok = QProcess.startDetached(python, sys.argv)
+                    ok = QProcess.startDetached(python, sys.argv[:1])
         except Exception as e:
             print(f"_restart_app: QProcess.startDetached raised: {e!r}", flush=True)
             ok = False

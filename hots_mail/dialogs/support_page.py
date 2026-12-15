@@ -2,7 +2,7 @@ import os
 import webbrowser
 
 from PySide6.QtWidgets import QVBoxLayout, QHBoxLayout, QLabel, QFrame, QPushButton, QSizePolicy, QWidget
-from PySide6.QtCore import Qt, QSize
+from PySide6.QtCore import Qt, QSize, Signal
 from PySide6.QtGui import QPixmap, QPainter, QIcon
 
 from ..icons import FIF
@@ -23,6 +23,8 @@ def _make_support_banner(parent=None):
 
 
 class SupportPage(HOTSPage):
+    cat_found = Signal()
+
     def __init__(self, parent=None):
         super().__init__("supportInterface", FIF.HEART, T("sup_title"), parent)
         self._build()
@@ -31,6 +33,7 @@ class SupportPage(HOTSPage):
         cl = self.content_layout
 
         banner = _make_support_banner()
+        banner.cat_found.connect(self.cat_found)
         cl.addWidget(banner)
         cl.addSpacing(16)
 

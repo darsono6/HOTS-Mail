@@ -63,7 +63,6 @@ def photo_pixmap(data, size: int = 96):
 
 
 def avatar_pixmap(name: str, address: str, photo, size: int, scale: int = 2) -> QPixmap:
-    """Round avatar (photo or coloured initials) as a sharp pixmap of `size` logical pixels."""
     full = size * scale
     pix = QPixmap(full, full)
     pix.fill(Qt.transparent)
@@ -87,7 +86,6 @@ def account_avatars_enabled() -> bool:
 
 
 def refresh_account_avatars():
-    """Call after the option changed."""
     global _avatars_on
     _avatars_on = None
 
@@ -100,8 +98,7 @@ def account_avatar(email: str, size: int):
 
 
 def account_avatar_hq(email: str, size: int, dpr: float = 2.0):
-    """Like account_avatar, but for one screen: drawn large and shrunk smoothly to exactly the pixels it takes there,
-    so the edge is clean and, at 125% or 150% scaling, nothing is cut off (the label must be ceil(logical size))."""
+    """Like account_avatar, but drawn large and shrunk to exactly the pixels it takes on this screen, so edges stay clean at 125%/150% scaling (the label must be ceil(logical size))."""
     if not account_avatars_enabled():
         return None
     dpr = max(1.0, float(dpr))
@@ -120,7 +117,6 @@ def _account_photo_path(email: str):
 
 
 def account_photo(email: str):
-    """Picture chosen for one of our own accounts (JPEG bytes) or None."""
     try:
         return _account_photo_path(email).read_bytes() or None
     except OSError:
@@ -128,7 +124,6 @@ def account_photo(email: str):
 
 
 def set_account_photo(email: str, data: bytes):
-    """Saves the picture of an account; empty data removes it."""
     path = _account_photo_path(email)
     try:
         if data:
@@ -176,8 +171,6 @@ def _preset_image(index: int, size: int) -> QImage:
 
 
 class AvatarPickerDialog(HOTSDialog):
-    """Grid of ready-made avatars; `choice` holds the index of the one clicked."""
-
     def __init__(self, parent):
         super().__init__(parent, T("avatar_pick_title"), min_width=340, min_height=280)
         self.choice = None

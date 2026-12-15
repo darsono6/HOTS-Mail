@@ -1,9 +1,6 @@
-"""Pictures of mails kept on disk, one folder per account (next to its database: <account>.images), so a mail with
-many pictures opens at once, also after a restart.
-
-One file per picture address. The oldest files of an account go when its folder grows too big, the pictures of a
-mail go when the mail is deleted (forget_html), and the whole folder goes when the account's data is cleared or the
-account is removed. Nothing here needs Qt: the database uses it too.
+"""Pictures of mails kept on disk, one folder per account (<account>.images next to its database), so a mail with
+many pictures opens at once, also after a restart. One file per picture address; the oldest files go when the
+folder grows too big, a mail's pictures go with it (forget_html). Nothing here needs Qt: the database uses it too.
 """
 import hashlib
 import os
@@ -17,7 +14,7 @@ from .constants import MAIL_DIR
 
 log = _log.get("images")
 
-DISK_BYTES = 150_000_000    # per account: the least recently used files are deleted beyond this
+DISK_BYTES = 150_000_000
 _puts = {}
 _legacy_checked = False
 _IMG_SRC = re.compile(r"<img\b[^>]*?\bsrc\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))", re.I)
@@ -41,7 +38,6 @@ def _file(folder: Path, url: str) -> Path:
 
 
 def get(account: str, url: str):
-    """(image bytes, mime) saved earlier for this account, or None. No account (a mail file opened from disk): None."""
     if not account:
         return None
     path = _file(account_dir(account), url)
@@ -49,7 +45,7 @@ def get(account: str, url: str):
         mime, _sep, data = path.read_bytes().partition(b"\n")
         if not data or not mime.startswith(b"image/"):
             return None
-        os.utime(path, None)        # the least recently used files are the ones deleted first
+        os.utime(path, None)
         return data, mime
     except OSError:
         return None

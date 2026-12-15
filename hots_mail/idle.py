@@ -20,7 +20,7 @@ log = _log.get("idle")
 
 _TAG = b"HOTSIDLE"
 _RESTART_S = 2 * 60          # re-issue IDLE regularly; some servers (interia.pl) close an idle connection after ~3 min
-_SLICE_S = 2.0               # how often a waiting thread checks whether it should stop
+_SLICE_S = 2.0
 _MIN_GAP_S = 3               # never signal more often than this (bulk changes arrive in bursts)
 _RETRY_S = (30, 600)         # reconnect pause: first value, upper limit
 _CHANGE = (b"EXISTS", b"EXPUNGE", b"FETCH")
@@ -78,7 +78,7 @@ def idle_once(imap, stop: threading.Event, limit: float = _RESTART_S) -> bool:
 
 
 class IdleWatcher(QThread):
-    changed = Signal(str)            # the account's email
+    changed = Signal(str)
 
     def __init__(self, acc, password: str, parent=None):
         super().__init__(parent)
@@ -91,7 +91,7 @@ class IdleWatcher(QThread):
     def stop(self):
         self._stop.set()
         imap = self._imap
-        if imap is not None:             # wakes the thread up at once instead of after a slice
+        if imap is not None:
             try:
                 imap.socket().shutdown(socket.SHUT_RDWR)
             except Exception:

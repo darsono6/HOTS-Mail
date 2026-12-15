@@ -53,7 +53,7 @@ class DropButton(QFrame):
         lay = QHBoxLayout(self)
         lay.setContentsMargins(10, 0, 8, 0)
         lay.setSpacing(8)
-        self._text = Elided(text)      # a long text (an e-mail address) ends with an ellipsis, it does not widen the button
+        self._text = Elided(text)
         self._text.setStyleSheet(f"color: {DARK['fg']}; font-size: 9pt; background: transparent; border: none;")
         lay.addWidget(self._text, 1)
         self._arrow = QLabel()
@@ -71,7 +71,7 @@ class DropButton(QFrame):
         self._text.set_full(text)
 
     def text(self) -> str:
-        return self._text._full        # the whole text, not what is shown
+        return self._text._full
 
     def set_choosable(self, choosable: bool):
         self._choosable = choosable
@@ -92,7 +92,6 @@ class DropButton(QFrame):
 
 
 class AvatarBadge(QWidget):
-    """Round picture of a fixed size (blank while it has none); optional "+N" marker and click."""
     clicked = Signal()
 
     def __init__(self, size: int):
@@ -278,8 +277,6 @@ def normalize_link(raw: str) -> str:
 
 
 class LinkInsertDialog(HOTSDialog):
-    """Asks for the address of a link (and for the text shown, when no text is selected)."""
-
     def __init__(self, parent, ask_text: bool):
         super().__init__(parent, T("compose_insert_link"), min_width=420, min_height=200)
         self.result_url = ""
@@ -412,7 +409,6 @@ class BodyEdit(QTextEdit):
         return fmt
 
     def put_link(self, url: str, text: str = ""):
-        """Makes the selection a link, or inserts `text` as a link when nothing is selected."""
         link = QTextCharFormat()
         link.setAnchor(True)
         link.setAnchorHref(url)

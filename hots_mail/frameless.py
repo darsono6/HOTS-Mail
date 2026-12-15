@@ -7,15 +7,15 @@ import time
 from typing import Optional
 
 from PySide6.QtCore import (
-    Qt, QCoreApplication, QEvent, QPointF, QRectF, QSize, QEasingCurve,
-    QPropertyAnimation, QTimer, QVariantAnimation, Signal,
+    Qt, QEvent, QPointF, QRectF, QSize, QEasingCurve,
+    QTimer, QVariantAnimation, Signal,
 )
 from PySide6.QtGui import (
     QBrush, QColor, QImage, QKeySequence, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap,
     QRadialGradient, QShortcut,
 )
 from PySide6.QtWidgets import (
-    QAbstractButton, QAbstractScrollArea, QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel,
+    QAbstractButton, QAbstractScrollArea, QFrame, QHBoxLayout, QLabel,
     QLayout, QStackedWidget, QWidget,
 )
 

@@ -1,9 +1,7 @@
-"""The profile picture of a Google account, used as the default picture of that account in the program.
-
-Right after a sign-in the picture address comes with the sign-in itself (the `picture` claim, which Google
-only sends when the `profile` permission was granted). For an account that was signed in earlier, without
-that permission, the picture is asked for with the account's access token; this only works if Google allows
-it, otherwise the account has to be signed in once more.
+"""The profile picture of a Google account, used as the account's default picture. Right after sign-in the address
+comes with it (the `picture` claim, sent only when the `profile` permission was granted); for accounts signed in
+earlier it is asked for with the access token, which works only if Google allows it, otherwise the account has
+to sign in once more.
 """
 import json
 import re
@@ -28,11 +26,10 @@ def _get(token: str, url: str) -> dict:
 
 
 def _is_default(url: str) -> bool:
-    return "default-user" in url        # Google's grey silhouette for accounts without a picture
+    return "default-user" in url
 
 
 def photo_from_url(url: str):
-    """Downloads a picture and returns it as image bytes (square 256 px), or None."""
     if not url or _is_default(url):
         return None
     url = _SIZE.sub("=s256-c", url)

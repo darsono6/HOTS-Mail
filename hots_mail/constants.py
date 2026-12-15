@@ -3,6 +3,7 @@ import re
 import sys
 import json
 import shutil
+import colorsys
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -17,11 +18,22 @@ BLOCKED_SENDERS_PATH = _cfg_dir / "blocked_senders.json"
 SENDER_CATEGORIES_PATH = _cfg_dir / "sender_categories.json"
 
 
+_FIRST_RUN_SETTINGS = {
+    "weather_on": True,
+    "weather_forecast": True,
+    "weather_city": "Santorini",
+    "weather_geo2_for": "Santorini",
+    "weather_lat": 36.3932,
+    "weather_lon": 25.4615,
+    "weather_place": "Santorini, GR",
+}
+
+
 def load_settings() -> dict:
     try:
         data = json.loads(SETTINGS_PATH.read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
-        return {}
+        return dict(_FIRST_RUN_SETTINGS)
     except Exception:
         try:
             shutil.copyfile(SETTINGS_PATH, SETTINGS_PATH.with_name("settings.unreadable.json"))
@@ -155,7 +167,7 @@ def toast_style() -> tuple:
     return "rgba(36,36,42,110)", "rgba(255,255,255,28)", "#ffffff", "255,255,255"
 
 
-PREFETCH_DAYS_CHOICES = (7, 30, 90, 365, 0)     # 0 = all mail
+PREFETCH_DAYS_CHOICES = (7, 30, 90, 365, 0)
 DEFAULT_PREFETCH_DAYS = 30
 
 
@@ -198,7 +210,6 @@ def _in_hours(settings: dict, from_key: str, to_key: str, default_from: int, def
 
 
 def quiet_now(settings: dict, now=None) -> bool:
-    """True when sounds and notifications should be silent: quiet mode, or inside quiet hours."""
     if setting_flag(settings, "quiet_mode", False):
         return True
     return (setting_flag(settings, "quiet_hours", False)
@@ -230,7 +241,6 @@ def focus_auto_now(settings: dict, now=None) -> bool:
 
 
 def focus_now(settings: dict, now=None) -> bool:
-    """True when only mail from people should be shown: focus mode, or inside focus hours."""
     if setting_flag(settings, "focus_mode", False):
         return True
     return focus_auto_now(settings, now)
@@ -347,7 +357,8 @@ ACCENT_PRESETS_LIGHT = {
     "teal":  {"accent": "#1f827d", "accent_fg": "#ffffff", "sel_bg": "#dff3f1", "sel_fg": "#14504d"},
     "graphite": {"accent": "#5a5a5a", "accent_fg": "#ffffff", "sel_bg": "#e4e4e4", "sel_fg": "#2b2b2b"},
 }
-DEFAULT_ACCENT = "teal"
+DEFAULT_ACCENT = "green"
+DEFAULT_ACCENT_HUE = 275
 DEFAULT_THEME = "dark"
 DEFAULT_TRANSPARENCY = 40
 DEFAULT_GLOW = DEFAULT_TRANSPARENCY
@@ -367,6 +378,39 @@ _RGBA_RE = re.compile(
 
 def valid_theme(value) -> str:
     return value if value in ("dark", "light") else DEFAULT_THEME
+
+
+def clamp_hue(value) -> int:
+    return value % 360 if type(value) is int else DEFAULT_ACCENT_HUE
+
+
+def _hsl_hex(hue: int, lightness: float, saturation: float) -> str:
+    rgb = colorsys.hls_to_rgb(hue / 360, lightness, saturation)
+    return "#" + "".join(f"{round(v * 255):02x}" for v in rgb)
+
+
+def _luminance(color: str) -> float:
+    linear = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in (int(color[i:i + 2], 16) / 255 for i in (1, 3, 5))]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def _readable(hue: int, lightness: float, lowest: float, highest: float) -> str:
+    color = _hsl_hex(hue, lightness, 0.6)
+    while _luminance(color) < lowest:
+        lightness += 0.01
+        color = _hsl_hex(hue, lightness, 0.6)
+    while _luminance(color) > highest:
+        lightness -= 0.01
+        color = _hsl_hex(hue, lightness, 0.6)
+    return color
+
+
+def set_custom_accent(hue) -> None:
+    hue = clamp_hue(hue)
+    ACCENT_PRESETS_DARK["custom"] = {"accent": _readable(hue, 0.55, 0.23, 0.45), "accent_fg": "#ffffff",
+                                     "sel_bg": _hsl_hex(hue, 0.16, 0.48), "sel_fg": _hsl_hex(hue, 0.82, 0.65)}
+    ACCENT_PRESETS_LIGHT["custom"] = {"accent": _readable(hue, 0.42, 0.08, 0.19), "accent_fg": "#ffffff",
+                                      "sel_bg": _hsl_hex(hue, 0.92, 0.62), "sel_fg": _hsl_hex(hue, 0.22, 0.65)}
 
 
 def valid_accent(value) -> str:
@@ -437,6 +481,7 @@ def _apply_saved_theme():
 
     IS_LIGHT_THEME = (valid_theme(settings.get("theme")) == "light")
     base = BASE_LIGHT if IS_LIGHT_THEME else BASE_DARK
+    set_custom_accent(settings.get("accent_hue"))
     accent_presets = ACCENT_PRESETS_LIGHT if IS_LIGHT_THEME else ACCENT_PRESETS_DARK
     accent_preset = accent_presets[valid_accent(settings.get("accent_color"))]
 
@@ -463,8 +508,7 @@ _apply_saved_theme()
 
 
 def all_accounts_tint() -> str:
-    """Colour of the 'Accounts' button while the combined inbox is shown: the accent colour, yellow for graphite
-    (its accent is grey, which would not stand out)."""
+    """Colour of the 'Accounts' button while the combined inbox is shown: the accent, or yellow for graphite (its accent is grey)."""
     try:
         accent = valid_accent(load_settings().get("accent_color"))
     except Exception:

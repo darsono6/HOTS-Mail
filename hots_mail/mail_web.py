@@ -64,7 +64,6 @@ _ATTR_COLOR = re.compile(r"""(\s)(bgcolor|color|text|link|vlink|alink)\s*=\s*("[
 
 
 def _parse_color(text: str):
-    """(r, g, b, alpha) with r, g, b in 0..255, or None when `text` is not a colour."""
     t = text.strip().lower()
     if not t or t in _NOT_COLORS:
         return None
@@ -120,7 +119,6 @@ def _recolor(token: str, lo: float, hi: float, text: bool) -> str:
     # newsletter) and light text on it already fit the dark theme and stay as the sender made them.
     if (l >= 0.5) if text else (l < 0.5):
         return token
-    # white -> the panel's background lightness, black -> its text lightness
     r, g, b = (round(v * 255) for v in colorsys.hls_to_rgb(h, lo + (1 - l) * (hi - lo), s))
     return f"rgba({r},{g},{b},{a:.3g})" if a < 1 else f"#{r:02x}{g:02x}{b:02x}"
 
@@ -142,14 +140,13 @@ def _recolor_decls(css: str, lo: float, hi: float) -> str:
 
 
 def _map_style_blocks(html: str, fn) -> str:
-    """`fn` applied to the text of every <style>...</style>; linear even when blocks are never closed."""
     out, pos = [], 0
     for m in _STYLE_OPEN.finditer(html):
         if m.start() < pos:
             continue
         close = _STYLE_CLOSE.search(html, m.end())
         if close is None:
-            break                       # this block has no end, and neither would a later one
+            break
         out += [html[pos:m.end()], fn(html[m.end():close.start()])]
         pos = close.start()
     out.append(html[pos:])
@@ -330,7 +327,6 @@ class MailView(QWebEngineView):
         self._hover_link = url
         self._show_status(url if url.startswith(("http", "mailto")) else "")
 
-    # Short status line in the bottom corner (like a browser/eM Client) instead of a tooltip with the whole URL.
     def _show_status(self, url: str):
         label = self._status
         if label is None:
@@ -351,7 +347,6 @@ class MailView(QWebEngineView):
         label = self._status
         y = self.height() - label.height()
         label.move(0, y)
-        # keep the cursor from sitting under the bar: jump to the other corner
         if label.geometry().contains(self.mapFromGlobal(QCursor.pos())):
             label.move(self.width() - label.width(), y)
 

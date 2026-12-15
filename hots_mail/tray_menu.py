@@ -18,7 +18,6 @@ def _any_button_down() -> bool:
 
 
 def icon_with_dot(base: QIcon, color: str = "") -> QIcon:
-    """`base` with a small dot of `color` in the bottom-right corner (just `base` when there is no color)."""
     if not color or base.isNull():
         return base
     out = QIcon()
@@ -32,7 +31,7 @@ def icon_with_dot(base: QIcon, color: str = "") -> QIcon:
         ring = max(1.0, pm.width() / 16)
         dot = QRectF(pm.width() - d, pm.height() - d, d, d)
         painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor(16, 22, 36, 235))     # dark rim, so the dot reads on any taskbar
+        painter.setBrush(QColor(16, 22, 36, 235))
         painter.drawEllipse(dot)
         painter.setBrush(QColor(color))
         painter.drawEllipse(dot.adjusted(ring, ring, -ring, -ring))

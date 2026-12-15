@@ -1,3 +1,4 @@
+import os
 import threading
 import time
 from typing import Optional
@@ -8,7 +9,7 @@ _active_qthreads = []
 _wakeups = []
 _aborts = []
 _shutting_down = threading.Event()
-_EXIT_GRACE = 2.0      # seconds the threads get to finish by themselves before their connections are cut
+_EXIT_GRACE = 2.0
 
 def is_shutting_down() -> bool:
     return _shutting_down.is_set()
@@ -84,8 +85,8 @@ def _cancel_stall_dump() -> None:
         pass
 
 
-def begin_shutdown_and_wait(total_timeout: float = 6.0,
-                             qthread_timeout: float = 9.0) -> None:
+def begin_shutdown_and_wait(total_timeout: float = 2.0,
+                             qthread_timeout: float = 2.0) -> None:
     started = time.monotonic()
     _shutting_down.set()
     _cancel_stall_dump()        # waiting for network threads freezes the window on purpose: not a stall to report
@@ -140,6 +141,21 @@ def begin_shutdown_and_wait(total_timeout: float = 6.0,
                 qt_thread.wait(int(remaining * 1000))
         except Exception:
             pass
+
+    stuck = []
+    for qt_thread in qthreads:
+        try:
+            if qt_thread.isRunning():
+                stuck.append(type(qt_thread).__name__)
+        except Exception:
+            pass
+    if stuck:
+        try:
+            from . import log as _log
+            _log.get("shutdown").info("Closing took %.1f s; exiting without: %s", time.monotonic() - started, ", ".join(stuck))
+        except Exception:
+            pass
+        os._exit(0)
 
     try:
         from PySide6.QtWidgets import QApplication

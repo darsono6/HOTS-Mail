@@ -1,8 +1,6 @@
-"""Sender photos taken from the user's own Google Contacts (People API).
-
-Needs the contacts scopes granted when the Google account was signed in (see oauth.py).
-Photos are cached on disk next to the other sender pictures; the list is refreshed every few hours.
-Nothing is sent to third parties: only Google (the user's own account) is asked.
+"""Sender photos taken from the user's own Google Contacts (People API). Needs the contacts scopes granted at
+sign-in (see oauth.py); photos are cached next to the other sender pictures and refreshed every few hours.
+Only Google is asked.
 """
 import hashlib
 import json
@@ -27,7 +25,7 @@ _LISTS = (  # (path, field with the people, field mask parameter)
     ("people/me/connections", "connections", "personFields"),
     ("otherContacts", "otherContacts", "readMask"),
 )
-_EVERY = 12 * 3600          # per account
+_EVERY = 12 * 3600
 _RECHECK_MS = 6 * 3600 * 1000
 _SIZE = re.compile(r"=s\d+(-c)?$")
 
@@ -140,7 +138,7 @@ def _sync_account(acc) -> bool:
         elif _save_photo(address, url):
             kept[address] = url
             changed = True
-    for address in (set(old) - set(photos)) if complete else ():   # the picture was removed in Google Contacts
+    for address in (set(old) - set(photos)) if complete else ():
         try:
             photo_path(address).unlink(missing_ok=True)
             changed = True
@@ -156,7 +154,6 @@ def _first(items: list, field: str) -> str:
 
 
 def _details_of(token: str) -> dict:
-    """{address: {name, phone, company}} of the user's own Google contacts that have at least one of them."""
     found = {}
     page = ""
     while not is_shutting_down():
@@ -206,7 +203,6 @@ class DetailsWorker(QThread):
 
 
 def forget_account(email: str):
-    """Removes the cached Google photos of an account that was removed (photos another account also has stay)."""
     own = _read_index(email).get("photos", {})
     others = set()
     for acc in accounts.load_accounts():
@@ -259,7 +255,6 @@ class _Worker(QThread):
 
 
 def start(force: bool = False):
-    """Refreshes the photos of all Google accounts that are due (call from the GUI thread)."""
     global _worker, _timer
     if _timer is None:
         _timer = QTimer()

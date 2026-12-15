@@ -23,9 +23,26 @@ HOTS Mail reads your Gmail over IMAP, which needs Google's "mail" permission.
 Google treats it as restricted and checks every app that asks for it before
 the app is shown to everyone. HOTS Mail is a free, independent project and
 that check is still in progress, so for now Google shows a warning when you
-sign in. Nothing is wrong with the program. Pick one of two ways:
+sign in. Nothing is wrong with the program. Pick one of two ways. For now the app password is the easier one.
 
-Option 1 - Sign in with Google (no password to type; the program never sees
+Option 1 - App password (recommended for now: works for everyone, no waiting)
+1. In your Google account turn on 2-Step Verification (Security -> 2-Step
+   Verification). Then open myaccount.google.com/apppasswords (Google may ask
+   you to sign in again), type the name HOTS Mail and click Create. Google
+   shows the 16 characters once, so copy them right away.
+2. In HOTS Mail: Add account -> Gmail, enter your address and paste the 16
+   characters as the password. The form has a link, "Create a Gmail app
+   password", that takes you to the right page.
+
+If Google does not offer App passwords, your account may not allow them (for
+example Advanced Protection, 2-Step Verification with security keys only, or a
+work or school account where the administrator turned them off). Use Option 2
+then.
+
+An app password gives access to your mail only, and you can revoke it any time
+in your Google account.
+
+Option 2 - Sign in with Google (no password to type; the program never sees
 your Google password)
 1. Add account -> Gmail -> Sign in with Google. Your browser opens.
 2. Choose your Google account. Google shows "Google hasn't verified this app"
@@ -40,18 +57,8 @@ verification process", send your Gmail address to hots.support@gmail.com and I
 will add you. In testing mode Google also ends the sign-in after 7 days, so
 you will be asked to sign in again about once a week.
 
-Option 2 - App password (works for everyone, no waiting)
-1. In your Google account turn on 2-Step Verification (Security -> 2-Step
-   Verification), then open App passwords and create one called HOTS Mail.
-   Google shows 16 characters.
-2. In HOTS Mail: Add account -> Gmail, enter your address and paste the 16
-   characters as the password. The form has a link, "Create a Gmail app
-   password", that takes you to the right page.
-
-An app password gives access to your mail only, and you can revoke it any time
-in your Google account. "Import from Google" (contacts) needs Option 1.
-Outlook, Hotmail and Live accounts sign in with Microsoft and do not need any
-of this.
+"Import from Google" (contacts) needs Option 2. Outlook, Hotmail and Live
+accounts sign in with Microsoft and do not need any of this.
 
 This section will go away once Google approves the app.
 
@@ -68,7 +75,8 @@ The program connects only to these places:
   off in Options -> Updates).
 - DuckDuckGo (default) or Google - sender logos. Only the sender's domain name
   is sent. On by default; switch it off or change the source in Options.
-- Open-Meteo - the weather for the city you typed. Off until you turn it on.
+- Open-Meteo - the weather on the Home page. On by default, for Santorini until
+  you choose your own city; switch it off in Options.
 - GitHub (wooorm/dictionaries) - only when you add a spell-check language.
 - The sender's server - only for remote pictures in a mail, and only when you
   allow them.

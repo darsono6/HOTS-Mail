@@ -2,7 +2,7 @@ import csv
 import io
 import re
 
-from PySide6.QtCore import QDateTime, QLocale, QRect, QRectF, QSize, QTimer, Qt, Signal
+from PySide6.QtCore import QDateTime, QLocale, QRectF, QSize, QTimer, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import (
     QAbstractItemView, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
@@ -167,8 +167,6 @@ class ContactEditDialog(HOTSDialog):
 
 
 class _DeleteDialog(HOTSDialog):
-    """Confirmation with the option to delete the messages of the contacts as well."""
-
     def __init__(self, parent, title: str, message: str):
         super().__init__(parent, title, min_width=460, min_height=190)
         cl = self.body_layout
@@ -225,7 +223,6 @@ class _RowDelegate(QStyledItemDelegate):
             return
         name, address = index.data(Qt.UserRole)
         from PySide6.QtWidgets import QStyle
-        # the same rounded card for the selected and the hovered row as in the inbox
         card = rect.adjusted(8, 2, -8, -2)
         painter.setRenderHint(QPainter.Antialiasing)
         painter.setPen(Qt.NoPen)
@@ -284,11 +281,11 @@ class ContactsPage(HOTSPage):
         self._all: list = []
         self._load_gen = 0
         self._applied_gen = 0
-        self._stamp = None          # what the list was last built from
+        self._stamp = None
         self._loaded.connect(self._apply_loaded)
         self._details: dict = {}
         self._pixmaps: dict = {}
-        self._trusted: set = set()      # added to the contacts
+        self._trusted: set = set()
         self._known: set = set()        # added contacts + our own addresses; everyone else is "unknown"
         self._unknown_open = False
         self._google_worker = None
@@ -374,7 +371,7 @@ class ContactsPage(HOTSPage):
         self._unknown_btn.clicked.connect(self._toggle_unknown)
         lay.addWidget(self._unknown_btn)
 
-        self._bulk_bar = QWidget()          # only while the unknown contacts are shown
+        self._bulk_bar = QWidget()
         bar = QHBoxLayout(self._bulk_bar)
         bar.setContentsMargins(0, 0, 0, 0)
         bar.setSpacing(8)
@@ -583,7 +580,7 @@ class ContactsPage(HOTSPage):
         self._stamp = stamp
         self._details = {key: dict(fields) for key, fields in details.items()}
         self._all = sorted(((n, a) for n, a in merged.values()), key=lambda c: (c[0] or c[1]).lower())
-        for key, photo in own.items():                  # our own addresses share the picture of the account
+        for key, photo in own.items():
             if photo and not self._details.get(key, {}).get("photo"):
                 self._details.setdefault(key, {})["photo"] = photo
         self._trusted = {key for key, d in self._details.items() if d.get("trusted")}
@@ -689,16 +686,20 @@ class ContactsPage(HOTSPage):
             self._stack.setCurrentIndex(2)
 
     def _history(self, address: str) -> tuple:
+        """(received count, sent count, [(date_ts, subject, sent), ...] the 5 newest of both kinds)."""
         key = address.lower()
-        count, rows = 0, []
+        count, sent_count, rows = 0, 0, []
         for conn in self._each_db():
             count += conn.execute("SELECT COUNT(*) FROM messages WHERE lower(address) = ? AND folder = ?",
                                   (key, INBOX)).fetchone()[0]
-            rows += [(r[0], r[1]) for r in conn.execute(
+            rows += [(r[0], r[1], False) for r in conn.execute(
                 "SELECT date_ts, subject FROM messages WHERE lower(address) = ? AND folder = ? "
                 "ORDER BY date_ts DESC LIMIT 5", (key, INBOX))]
-        rows.sort(reverse=True)
-        return count, rows[:5]
+            n, sent_rows = db.sent_to(conn, key)
+            sent_count += n
+            rows += [(ts, subject, True) for ts, subject in sent_rows]
+        rows.sort(key=lambda r: r[0] or 0, reverse=True)
+        return count, sent_count, rows[:5]
 
     def _show_contact(self, name: str, address: str):
         details = self._details.get(address.lower(), {})
@@ -714,16 +715,19 @@ class ContactsPage(HOTSPage):
             value.setText(text)
             shown = shown or bool(text)
         self._info_gap.setVisible(shown)
-        count, rows = self._history(address)
-        self._count_lbl.setText(T("contacts_received", n=count) if count else T("contacts_no_messages"))
+        count, sent_count, rows = self._history(address)
+        counts = ([T("contacts_received", n=count)] if count else []) + \
+                 ([T("contacts_sent", n=sent_count)] if sent_count else [])
+        self._count_lbl.setText("\n".join(counts) if counts else T("contacts_no_messages"))
         self._recent_title.setVisible(bool(rows))
         self._recent_lbl.setVisible(bool(rows))
         locale = QLocale(current_lang())
         lines = []
-        for ts, subject in rows:
+        for ts, subject, sent in rows:
             when = locale.toString(QDateTime.fromSecsSinceEpoch(ts), "d MMM yyyy") if ts else ""
             text = (subject or "").replace("&", "&amp;").replace("<", "&lt;")
-            lines.append(f'<span style="color:{DARK["fg2"]}">{when}</span> &nbsp; {text}')
+            arrow = "&#8599; " if sent else ""
+            lines.append(f'<span style="color:{DARK["fg2"]}">{when}</span> &nbsp; {arrow}{text}')
         self._recent_lbl.setText("<br>".join(lines))
 
     def _each_db(self):

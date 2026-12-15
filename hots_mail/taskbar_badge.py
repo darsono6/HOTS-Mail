@@ -77,8 +77,6 @@ def _icon_file(label: str) -> str:
 
 
 class TaskbarBadge:
-    """Unread-count overlay on the taskbar button (Windows only; silently does nothing elsewhere)."""
-
     def __init__(self):
         self._taskbar = None
         self._icons = {}

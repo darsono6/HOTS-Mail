@@ -5,10 +5,10 @@ import time
 from datetime import date
 
 import shiboken6
-from PySide6.QtCore import Qt, QByteArray, QEvent, QAbstractAnimation, QSize, QTimer, QDate, QDateTime, QTime, QLocale, Signal, QPropertyAnimation, QEasingCurve, Property, QRect, QRectF
+from PySide6.QtCore import Qt, QByteArray, QEvent, QSize, QTimer, QDate, QDateTime, QTime, QLocale, Signal, QPropertyAnimation, QEasingCurve, Property, QRect, QRectF
 from PySide6.QtGui import QPainter, QPixmap, QColor, QLinearGradient, QIcon, QPen, QFont, QImageReader, QGuiApplication
 from PySide6.QtSvgWidgets import QSvgWidget
-from PySide6.QtWidgets import QWidget, QLayout, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame, QGraphicsOpacityEffect, QScrollArea
+from PySide6.QtWidgets import QWidget, QLayout, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame, QScrollArea
 
 from . import quotes, sender_icons, weather, weather_icons
 from .bg_tasks import register_qthread
@@ -32,14 +32,14 @@ _ROWS_PAD = 14
 _BAR_W = 10
 _STEP = _ROW_H + _ROW_GAP
 _SIDE_MARGIN = 36
-_WEATHER_EVERY = 900     # seconds between weather updates
-_WEATHER_RETRY = 120     # after a failed update
+_WEATHER_EVERY = 900
+_WEATHER_RETRY = 120
 _LIST_FULL_H = _VISIBLE_ROWS * _ROW_H + (_VISIBLE_ROWS - 1) * _ROW_GAP
 _LINK_H = 30
 # What the page gives up when the window is short, tried in this order until it fits:
 # (top margin, bottom margin, hide quote + weather details, hide the whole weather block)
 _FIT_LEVELS = ((60, 28, False, False), (52, 18, True, False), (52, 10, True, True))
-_FIT_HYSTERESIS = 8     # px of extra room a richer level needs before it comes back while the window grows
+_FIT_HYSTERESIS = 8
 _NAME_W = 130
 _TIME_W = 70
 _TAG_W = 70
@@ -315,8 +315,6 @@ class _CircleButton(QPushButton):
 
 
 class _PillButton(QPushButton):
-    """A rounded, semi-transparent button drawn by hand so its edge stays smooth."""
-
     def __init__(self, text: str, fill: QColor, hover_fill: QColor, weight=QFont.Normal,
                  on_fill: QColor = None):
         super().__init__(text)
@@ -360,8 +358,6 @@ class _PillButton(QPushButton):
 
 
 class _SnapScroll(QScrollArea):
-    """Scrolls the mail list by whole rows, so a capsule is never left cut in half."""
-
     def __init__(self):
         super().__init__()
         self._acc = 0
@@ -395,25 +391,23 @@ _BLANK_SVG = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>'
 
 
 class _WeatherIcon(QSvgWidget):
-    """An animated weather picture. It moves only while it can be seen: for a hidden page, a window hidden in the tray
-    or a minimised one the animation is stopped, so the program is not woken up 30 times a second. The last picture
-    stays where it is (as a still image), so nothing blinks when the window comes back."""
+    """An animated weather picture. It animates only while visible (not on a hidden page, in the tray or minimised), so the program is not woken up 30 times a second; the last frame stays as a still image."""
 
     def __init__(self, kind: str, size: int, parent=None):
         super().__init__(parent)
-        self._kind = kind       # what should be shown
-        self._live = None       # what is running now ("" = nothing is running)
-        self._frozen = None     # the still image shown while the animation is stopped
+        self._kind = kind
+        self._live = None
+        self._frozen = None
         self.setFixedSize(size, size)
         self.sync()
 
     def set_kind(self, kind: str):
         self._kind = kind
         if not kind:
-            self._frozen = None     # nothing to show any more: not even the still picture
+            self._frozen = None
         self.sync()
 
-    def setText(self, _text: str):          # "nothing to show": the same call the text labels of the block get
+    def setText(self, _text: str):
         self.set_kind("")
 
     def sync(self):
@@ -424,7 +418,7 @@ class _WeatherIcon(QSvgWidget):
             return
         if live:
             self._frozen = None
-        else:       # stopping: the picture that is on screen now stays (unless there is nothing to show)
+        else:
             self._frozen = self.grab() if (self._live and self._kind) else None
         self._live = live
         self.load(QByteArray(weather_icons.data(live)) if live else QByteArray(_BLANK_SVG))
@@ -445,8 +439,6 @@ class _WeatherIcon(QSvgWidget):
 
 
 class _IconRow(QWidget):
-    """A line of text with small animated weather pictures between the words."""
-
     def __init__(self, style: str, icon_px: int, parent=None):
         super().__init__(parent)
         self._style, self._icon_px = style, icon_px
@@ -568,8 +560,6 @@ class HomePage(QWidget):
             return
         self._focus = on
         self._filter_btn.setVisible(not on)
-        if self._last:
-            self.set_data(*self._last)
 
     def _get_fade(self) -> float:
         return self._fade
@@ -584,7 +574,7 @@ class HomePage(QWidget):
         if self._daily and load_settings().get("wallpaper_day") == date.today().isoformat():
             return
         if self.isVisible():
-            if getattr(self.window(), "_in_sizemove", False):   # the window is being dragged: not now
+            if getattr(self.window(), "_in_sizemove", False):
                 QTimer.singleShot(1000, self._rotate_background)
                 return
             self._set_background(self._pick_path(), animate=True)
@@ -608,7 +598,8 @@ class HomePage(QWidget):
         last = next((p for p in self._paths if os.path.basename(p) == settings.get("wallpaper_last")), "")
         if self._daily and last and settings.get("wallpaper_day") == date.today().isoformat():
             return last
-        return self._pick_path(last)
+        first = "" if last else next((p for p in self._paths if os.path.basename(p) == "4.jpg"), "")
+        return first or self._pick_path(last)
 
     def _read_wallpaper_settings(self, settings: dict):
         self._paths = _background_paths()
@@ -636,7 +627,8 @@ class HomePage(QWidget):
     def _update_play_btn(self):
         icon = FIF.PLAY if self._paused else FIF.PAUSE
         self._play_btn.setIcon(colored_svg_icon(icon, QColor(255, 255, 255, 190), sizes=(16,)))
-        attach_fluent_tip(self._play_btn, T("home_wallpaper_play" if self._paused else "home_wallpaper_pause"))
+        tip = T("home_wallpaper_play" if self._paused else "home_wallpaper_pause")
+        attach_fluent_tip(self._play_btn, f"{tip}\n{T('home_wallpaper_dblclick')}")
 
     def _set_background(self, path: str, animate: bool):
         if not path or path == self._path:
@@ -647,7 +639,7 @@ class HomePage(QWidget):
         fresh["wallpaper_day"] = date.today().isoformat()
         save_settings(fresh)
         self._prev_src, self._cur_src = self._cur_src, _load_wallpaper(path)
-        self._prev = self._cur      # already scaled to the window: no need to scale the old picture again
+        self._prev = self._cur
         self._cur = _cover(self._cur_src, self.width(), self.height())
         self._update_backdrop()
         self.update()
@@ -693,7 +685,6 @@ class HomePage(QWidget):
         self._weather_box.setVisible(self._weather_wanted and not self._tiny)
 
     def _set_weather_shown(self, on: bool):
-        """Whether there is any weather to show at all (the block is still hidden when the window is too short)."""
         if on == self._weather_has:
             return
         self._weather_has = on
@@ -731,7 +722,7 @@ class HomePage(QWidget):
                     break
             self._level = chosen
             self._level_need = needs[chosen]
-            self._richer_need = needs.get(chosen - 1)       # None at the richest level
+            self._richer_need = needs.get(chosen - 1)
         finally:
             self._fitting = False
 
@@ -809,7 +800,7 @@ class HomePage(QWidget):
         self._weather_wanted = False
         self._weather_missing = None
         self._level = 0
-        self._level_need = 10 ** 6      # forces the first fit
+        self._level_need = 10 ** 6
         self._richer_need = None
         self._fitting = False
         self._quote_on = True
@@ -845,8 +836,8 @@ class HomePage(QWidget):
         weather_lay.addStretch(1)
         box_lay.addWidget(weather_row)
         small = "color: rgba(255,255,255,0.82); font-size: 10pt; background: transparent;"
-        self._weather_detail = _IconRow(small, 18, self)      # today's high / low and chance of rain
-        self._weather_days = _IconRow(small, 34, self)        # the next three days (optional)
+        self._weather_detail = _IconRow(small, 18, self)
+        self._weather_days = _IconRow(small, 34, self)
         for label in (self._weather_detail, self._weather_days):
             label.setVisible(False)
             box_lay.addWidget(label)
@@ -1009,12 +1000,13 @@ class HomePage(QWidget):
             "QPushButton { background: transparent; border: none; border-radius: 15px; }"
             "QPushButton:hover { background: rgba(255,255,255,0.16); }")
         self._play_btn.clicked.connect(self._toggle_wallpaper)
+        self._play_btn.installEventFilter(self)
         self._place_play_btn()
 
     def showEvent(self, e):
         super().showEvent(e)
         window = self.window()
-        if window is not self._watched_window:      # a minimised window stops the weather pictures
+        if window is not self._watched_window:
             self._watched_window = window
             window.installEventFilter(self)
         self._apply_settings()
@@ -1028,10 +1020,13 @@ class HomePage(QWidget):
         if event.type() == QEvent.WindowStateChange and obj is self._watched_window:
             for icon in self.findChildren(_WeatherIcon):
                 icon.sync()
+        elif event.type() == QEvent.MouseButtonDblClick and obj is self._play_btn and event.button() == Qt.LeftButton:
+            self._set_background(self._pick_path(), animate=True)
+            if self._rotate.isActive():
+                self._rotate.start()
         return super().eventFilter(obj, event)
 
     def settled(self) -> bool:
-        """Nothing is still being fetched for this page (the weather), so it can be shown complete."""
         f = self._fetcher
         return not (f is not None and shiboken6.isValid(f) and f.isRunning())
 
@@ -1069,7 +1064,7 @@ class HomePage(QWidget):
     def _show_quote(self, on: bool):
         self._quote_on = on
         self._apply_extras()
-        QTimer.singleShot(0, self._fit_height)       # the quote changes how much room the page needs
+        QTimer.singleShot(0, self._fit_height)
         if not on:
             self._title.setText(T("home_inbox_title"))
             return
@@ -1099,7 +1094,7 @@ class HomePage(QWidget):
             self._set_weather_shown(False)
             return
         if key != self._weather_key:
-            self._weather_data = None           # another city or unit: what is shown would be wrong
+            self._weather_data = None
             self._set_weather_shown(False)
             self._fetch_weather(settings, key)
         elif time.time() - self._weather_ts > _WEATHER_EVERY:

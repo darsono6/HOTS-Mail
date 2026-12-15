@@ -40,10 +40,9 @@ _DEFAULT_FONT = QFont("Segoe UI", 11)
 
 
 def _saved_font() -> QFont:
-    """The font last chosen in the toolbar of a message (settings: compose_font, compose_font_size)."""
     settings = load_settings()
     family = str(settings.get("compose_font") or "")
-    if family not in QFontDatabase.families():      # never chosen, or the font has been uninstalled since
+    if family not in QFontDatabase.families():
         family = _DEFAULT_FONT.family()
     try:
         size = int(settings.get("compose_font_size"))
@@ -139,7 +138,7 @@ class _AttachmentRow(QFrame):
         lay = QHBoxLayout(self)
         lay.setContentsMargins(8, 3, 8, 3)
         lay.setSpacing(8)
-        name = Elided()          # a long file name ends with an ellipsis, so the remove button stays in reach
+        name = Elided()
         name.set_full(f"{os.path.basename(path)}  ({_size_text(_file_size(path))})")
         lay.addWidget(name, 1)
         remove = QLabel("✕")
@@ -274,8 +273,6 @@ class _Link(QLabel):
 
 
 class _RemoveLast(_Link):
-    """Small x at the right edge of an address field: removes the last address."""
-
     def __init__(self):
         super().__init__("\u00d7")
         self.setFixedWidth(16)
@@ -314,8 +311,8 @@ class ComposePage(HOTSPage):
         self._can_choose_from = False
         self._reply_ids = ("", "")
         self._attachments: list = []
-        self._unresolved: set = set()      # domains that did not resolve and the sender was told about
-        self.sent_notice = ""               # set when a message went out but the server refused some recipients
+        self._unresolved: set = set()
+        self.sent_notice = ""
         self._fwd = None
         self._images: dict = {}
         self._contacts: list = []
@@ -568,7 +565,6 @@ class ComposePage(HOTSPage):
                 self._to_avatar.set_pixmap(self._recipient_pixmap(), max(0, len(self._recipients()) - 1))
 
     def _recipients(self) -> list:
-        """(name, address) of every complete address typed in the To field."""
         found = getaddresses([self._to.text().replace(";", ",")])
         return [(name.strip(), addr.strip()) for name, addr in found if _ADDRESS.match(addr.strip())]
 
@@ -602,7 +598,6 @@ class ComposePage(HOTSPage):
             self._to_avatar.set_pixmap(self._recipient_pixmap(), max(0, len(found) - 1))
 
     def _contact_photo(self, address: str):
-        """Photo saved in Contacts (any account), or None."""
         emails = [self._acct_email] + [a.email for a in accounts.load_accounts()
                                        if a.email.lower() != self._acct_email.lower()]
         for email in emails:
@@ -617,7 +612,7 @@ class ComposePage(HOTSPage):
                 continue
             if data:
                 return data
-        return account_photo(address)       # one of our own addresses: the picture of the account
+        return account_photo(address)
 
     def _attach_remove_last(self, field) -> QWidget:
         x = _RemoveLast()
@@ -714,7 +709,6 @@ class ComposePage(HOTSPage):
         self._size_box.set_text(str(self._base_font.pointSize()))
 
     def _apply_saved_font(self):
-        """A new message starts in the font last chosen (also what the sent mail gets as its base font)."""
         self._base_font = _saved_font()
         self._body.document().setDefaultFont(self._base_font)
         self._sync_defaults()
@@ -1053,7 +1047,6 @@ class ComposePage(HOTSPage):
             self._to.setFocus()
 
     def _show_from(self):
-        """Shows the sender; with a drop-down arrow and a hand cursor when it can be changed."""
         choose = self._can_choose_from and len(accounts.load_accounts()) > 1
         self._from_value.set_text(self._acct_email)
         self._from_value.set_choosable(choose)
@@ -1315,14 +1308,14 @@ class ComposePage(HOTSPage):
         self._set_busy(False)
         job = self._job
         self.sent_notice = ""
-        if error.startswith(accounts.PARTIAL):      # it was sent, just not to everybody: not a failure
+        if error.startswith(accounts.PARTIAL):
             self.sent_notice = T("compose_sent_partial", addresses=error[len(accounts.PARTIAL):])
             error = ""
         if error:
             key = "compose_draft_failed" if job == "draft" else "compose_send_failed"
             self._set_message(T(key, error=friendly(error, sep=" ")))
             if job != "draft" and not self.isVisible():
-                self.send_failed.emit()         # the person left this page meanwhile and would never see the error
+                self.send_failed.emit()
             return
         if self._draft_ref:
             conn = db.connect(self._acct_email)

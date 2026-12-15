@@ -1,24 +1,10 @@
-"""Drawing of the toolbar cat: a calico cat painted with QPainter, thin dark outline, all vector.
+"""Drawing of the toolbar cat: a calico cat painted with QPainter, all vector.
 
 draw_cat() paints one frame from a Pose (plain numbers); cat.py animates those numbers. The cat stands on
 y = 0 (y grows downwards); the caller scales the design (about 50 units tall) to the pill and may mirror it.
-
-The cat is a small 3D puppet that is drawn flat (orthographic projection), so it can turn like a real cat:
-  * Torso: one soft silhouette, not a chain of circles. A spine runs through four anchor points (haunch, middle,
-    chest, neck); cross-sections along it have a back line, a belly line with a tucked waist and a deep chest, and
-    a width. The silhouette is the union of the hulls of neighbouring cross-sections, so it stays right while the
-    body turns. The spine can bend sideways: the front half and the rear half turn about the vertical axis by
-    different amounts (face / face_rear), so the head leads a turn and the rump follows.
-  * Legs: four legs of two or three bones. The feet are given, the joints come from inverse kinematics. The near
-    legs are drawn as one shape with the body (no seam, no ring at the hip): the thigh is part of the rump, and
-    when the cat sits the same hind leg is simply folded (thigh forward, shin back, long foot flat on the floor).
-  * Walking: a real gait. A foot on the ground slides back exactly as fast as the body goes forward, then it
-    is lifted and carried forward through the air; the four feet step in turn (lateral sequence). When the body
-    turns, the planted feet slide sideways along the arc instead, so the feet step round and never skate.
-  * Head: the face is computed on a small ellipsoid that really turns (yaw): eyes, nose, mouth, cheeks,
-    whiskers and ears move over its surface and are foreshortened, from looking at you over three
-    quarters to a pure profile.
-  * Tail: a chain of segments driven by cat.py (follow-through), drawn as a tapered tube.
+It is a small 3D puppet drawn flat (orthographic projection): the torso is built from cross-sections along
+a spine that can bend, the legs use inverse kinematics with a real walking gait, the head is computed on a
+turning ellipsoid and the tail is a chain of segments driven by cat.py.
 """
 import math
 
@@ -30,17 +16,17 @@ DESIGN_LEFT = -27.0      # leftmost / rightmost points of the sitting design (ta
 DESIGN_RIGHT = 21.0
 
 _OUT = QColor("#3a2e39")
-_TAILFILL = QColor("#faeadc")      # between the cream of the back and the belly colour: the tail root blends into the rump
+_TAILFILL = QColor("#faeadc")
 _CREAM = QColor("#fff2e6")
 _SHADE = QColor("#f1d8c6")
-_BELLY = QColor("#f5e0cf")           # the underside of the body and the legs
-_FAR = QColor("#e6cab6")             # the far legs are a little darker
+_BELLY = QColor("#f5e0cf")
+_FAR = QColor("#e6cab6")
 _PINK = QColor("#f4a9b8")
 _EAR = QColor("#f8c3cd")
 _GINGER = QColor("#eaa879")
 _MOUTH = QColor("#b8455f")
 _TAG = QColor("#f6d27a")
-_LINE = 1.4              # outline width in design units
+_LINE = 1.4
 TAIL_POINTS = 6          # points of the tail polyline; cat.py animates TAIL_POINTS - 1 bends
 
 
@@ -62,7 +48,6 @@ def _line_pen(strength: float, width: float = _LINE) -> QPen:
 
 
 def _tube(p, path, width, fill, strength=1.0):
-    """A line with a thin dark outline: the outline is a wider stroke underneath the coloured one."""
     outline = _line_pen(strength, width + 2 * _LINE)
     outline.setWidthF(width + 2 * _LINE * (0.62 + 0.38 * strength))
     p.setBrush(Qt.NoBrush)
@@ -188,8 +173,8 @@ _KEYS = {
 }
 for _k in _KEYS.values():
     _k["tail"] = [q if len(q) == 3 else (q[0], q[1], 0.0) for q in _k["tail"]]
-_TAIL_LOW = [(0.0, 0.0), (-4.4, 1.6), (-8.8, 4.4), (-12.2, 8.6), (-14.2, 12.8), (-17.4, 15.6)]   # hanging behind in a relaxed J, the tip curling outwards (away from the body)
-_TAIL_UP = [(0.0, 0.0), (-4.0, -4.0), (-7.5, -9.5), (-9.5, -15.5), (-8.5, -21.0), (-4.5, -24.0)]    # a relaxed hook, not a pole   # relative to the root
+_TAIL_LOW = [(0.0, 0.0), (-4.4, 1.6), (-8.8, 4.4), (-12.2, 8.6), (-14.2, 12.8), (-17.4, 15.6)]
+_TAIL_UP = [(0.0, 0.0), (-4.0, -4.0), (-7.5, -9.5), (-9.5, -15.5), (-8.5, -21.0), (-4.5, -24.0)]
 
 
 # anatomy that goes with each pose: tuck = how much the waist is drawn up, meta = the long bone of the hind foot,
@@ -206,7 +191,6 @@ for _k, _v in _EXTRA.items():
 
 
 class Pose:
-    """All the numbers that describe one frame of the cat."""
     __slots__ = ("breath", "head_r", "head_y", "eye", "gx", "gy", "jaw", "tongue", "paw", "wipe",
                  "ear", "sleep", "squash", "lean", "ear_l", "knead", "reach", "reach_x", "reach_y", "paw_l",
                  "tail_up", "curl", "stand", "lie", "stretch", "walk", "walk_ph", "yaw", "tail_bend", "tail_side",
@@ -263,7 +247,7 @@ def _raise_pose(key, dy):
 _raise_pose(_KEYS["stand"], -2.5)
 _KEYS["stand"]["l_front"] = 7.6
 # ---------------------------------------------------------------------------------------- the head
-_AX, _AY, _AZ = 12.6, 10.3, 10.5          # semi-axes of the skull ellipsoid
+_AX, _AY, _AZ = 12.6, 10.3, 10.5
 
 
 def _skull_z(x, y):
@@ -301,7 +285,7 @@ def _draw_ear(p, side, twitch, fill, cph, sph, profile_shift):
         outer = [spin(q) for q in outer]
         inner = [spin(q) for q in inner]
     _blob(p, _poly(outer), fill)
-    show = _clamp(cph * 0.9 + 0.3, 0.0, 1.0)          # the pink inside is seen less and less from the side
+    show = _clamp(cph * 0.9 + 0.3, 0.0, 1.0)
     if show > 0.05:
         p.setPen(Qt.NoPen)
         colour = QColor(_EAR)
@@ -312,7 +296,7 @@ def _draw_ear(p, side, twitch, fill, cph, sph, profile_shift):
 
 def _draw_head(p, pose, yaw, sleepy):
     """The head at the origin of the painter, looking to the right; yaw < 0 looks to the left."""
-    phi = yaw * math.pi / 2.0                      # signed: the face turns to the right (+) or to the left (-)
+    phi = yaw * math.pi / 2.0
     cph, sph = math.cos(phi), math.sin(phi)
     sgx = pose.gx
 
@@ -326,10 +310,9 @@ def _draw_head(p, pose, yaw, sleepy):
         n = math.sqrt(nx * nx + ny * ny + nz * nz)
         return max(0.0, (-nx * sph + nz * cph) / n) / (nz / n)
 
-    # ears (the far one first); in profile the far ear peeks out a little behind the near one
     shift_far = -3.4 * sph
-    ears = {1: (pose.ear, _CREAM), -1: (pose.ear * 0.5 + pose.ear_l, _GINGER)}      # the right ear is cream, the left one ginger
-    far = 1 if sph >= 0.0 else -1                                                  # the ear on the side we cannot see
+    ears = {1: (pose.ear, _CREAM), -1: (pose.ear * 0.5 + pose.ear_l, _GINGER)}
+    far = 1 if sph >= 0.0 else -1
     for side in (far, -far):
         _draw_ear(p, side, ears[side][0], ears[side][1], cph, sph, shift_far if side == far else 0.0)
 
@@ -352,7 +335,6 @@ def _draw_head(p, pose, yaw, sleepy):
     p.drawPath(skull)
     p.drawPath(muzzle)
 
-    # the ginger patch (forehead and round the near eye), lifted onto the skull and turned with it
     patch = QPainterPath(QPointF(-13.0, -8.7))
     patch.cubicTo(-7.0, -12.7, 0.0, -11.7, 0.5, -7.2)
     patch.cubicTo(-2.5, -6.0, -5.0, -1.5, -8.5, 0.3)
@@ -363,7 +345,7 @@ def _draw_head(p, pose, yaw, sleepy):
         z = _skull_z(q.x(), q.y()) + 0.4
         pts.append(proj(q.x(), q.y(), z))
     patch2 = []
-    for i in range(14):                              # a small spot by the right ear
+    for i in range(14):
         a_ = 2.0 * math.pi * i / 14.0
         qx, qy = 9.2 + 3.4 * math.cos(a_), -6.2 + 2.8 * math.sin(a_)
         patch2.append(proj(qx, qy, _skull_z(qx, qy) + 0.4))
@@ -375,7 +357,6 @@ def _draw_head(p, pose, yaw, sleepy):
     p.drawPath(_poly(patch2))
     p.restore()
 
-    # cheeks
     blush = QColor(_PINK)
     p.setPen(Qt.NoPen)
     for side in (-1, 1):
@@ -386,7 +367,6 @@ def _draw_head(p, pose, yaw, sleepy):
             bx, by = proj(side * 8.6, 3.9, 4.0)
             p.drawEllipse(QPointF(bx, by), 2.8 * (0.5 + 0.5 * f), 1.7)
 
-    # whiskers
     for side in (-1, 1):
         f = facing(side * 8.0, 4.0)
         if f <= 0.12:
@@ -398,12 +378,11 @@ def _draw_head(p, pose, yaw, sleepy):
             bx, by = proj(side * ex, ey, 15.0)
             p.drawLine(QPointF(ax, ay), QPointF(bx, by))
 
-    # eyes
     for side in (-1, 1):
         f = facing(side * 5.4, -0.7)
         if f <= 0.1:
             continue
-        a = _clamp((f - 0.1) / 0.2, 0.0, 1.0)                  # the far eye narrows to nothing at the edge
+        a = _clamp((f - 0.1) / 0.2, 0.0, 1.0)
         ex, ey = proj(side * 5.4, -0.7, 5.0)
         rx = 1.9 * (0.55 + 0.45 * f) * a
         ex, ey = ex + sgx * 0.7 * (1.0 - 0.6 * abs(yaw)), ey + pose.gy * 0.6
@@ -424,7 +403,6 @@ def _draw_head(p, pose, yaw, sleepy):
                 p.setBrush(QColor(255, 255, 255, 235))
                 p.drawEllipse(QPointF(ex + 0.65 * rx / 1.9, ey - 0.9), 0.62 * a, 0.62)
 
-    # nose: a triangle that points down in front view and forwards in profile
     nx, ny = proj(0.0, 3.4, 12.6)
     front_tri = [(-1.5, -0.7), (1.5, -0.7), (0.0, 1.0)]
     side_tri = [(-1.0, -1.1), (1.5, 0.2), (-1.0, 1.2)]
@@ -435,7 +413,6 @@ def _draw_head(p, pose, yaw, sleepy):
     p.setBrush(_PINK)
     p.drawPath(_poly(tri))
 
-    # mouth: closed (a small "w", a smile line in profile), open, or with the tongue out
     jaw = pose.jaw
     m = [proj(-3.0, 5.1, 6.0), proj(-1.5, 6.8, 9.0), proj(0.0, 4.9, 11.2), proj(1.5, 6.8, 9.0), proj(3.0, 5.1, 6.0)]
     if jaw > 0.03:
@@ -468,7 +445,7 @@ def _tail_points(base, up, bend, side, low=0.0):
     if up > 0.0:
         x0, y0 = base[0][0], base[0][1]
         pts = [[_lerp(q[0], x0 + o[0], up), _lerp(q[1], y0 + o[1], up), q[2] * (1.0 - up)] for q, o in zip(base, _TAIL_UP)]
-    if low > 0.0:                                   # carried low: trailing behind the body, the tip curling up a little
+    if low > 0.0:
         x0, y0 = pts[0][0], pts[0][1]
         pts = [[_lerp(q[0], x0 + o[0], low), _lerp(q[1], y0 + o[1], low), q[2] * (1.0 - low)] for q, o in zip(pts, _TAIL_LOW)]
     out = [(pts[0][0], pts[0][1], pts[0][2])]
@@ -494,7 +471,7 @@ def _draw_tail_root(p, pts, fill):
     for i in range(n):
         w = _lerp(4.0, 3.4, i / n)
         c = QColor(fill)
-        c.setAlpha(int(255 * min(1.0, i / 2.5)))            # fades in inside the body, so no pale end shows
+        c.setAlpha(int(255 * min(1.0, i / 2.5)))
         p.setPen(QPen(c, w, Qt.SolidLine, Qt.RoundCap))
         p.drawLine(samples[i], samples[i + 1])
 
@@ -625,7 +602,7 @@ def _bump(x, centre, width):
 _SECTION = 10
 _TH = [(math.cos(2.0 * math.pi * k / _SECTION), math.sin(2.0 * math.pi * k / _SECTION)) for k in range(_SECTION)]
 _CAP = (0.55, 1.0, 1.28, 1.43)
-_STEPS = 12                       # cross-sections between the first and the last anchor (anchors are every 4th one)
+_STEPS = 12
 
 
 def _body_stations(spheres, tuck, arch, psi_r, psi_f, scap, sway):
@@ -721,8 +698,8 @@ def _foot_cycle(u, stride, lift, stance=0.6):
         heel = max(0.0, (s - 0.8) / 0.2)
         return stride - 2.0 * stride * s, lift * 0.25 * heel * heel, -1.0, s
     s = (u - stance) / (1.0 - stance)
-    e = s * s * s * (s * (6.0 * s - 15.0) + 10.0)              # smootherstep: starts and ends gently
-    arc = math.sin(math.pi * min(1.0, s * 1.1)) ** 0.8           # lifts quickly, comes down a little later
+    e = s * s * s * (s * (6.0 * s - 15.0) + 10.0)
+    arc = math.sin(math.pi * min(1.0, s * 1.1)) ** 0.8
     return -stride + 2.0 * stride * e, lift * arc, s, -1.0
 
 
@@ -743,7 +720,7 @@ def _hind_foot_angle(sw, st):
 
 
 
-_FEMUR, _TIBIA = 6.2, 6.8     # hind leg: thigh, shin (the long bone of the foot depends on the pose)
+_FEMUR, _TIBIA = 6.2, 6.8
 _PATCHES = (                  # position along the spine, side (+1 = right flank), height, half width, half height, seed
     (0.50, 1.0, -1.6, 6.6, 4.2, 0.3),
     (0.12, -1.0, -3.6, 5.8, 5.0, 1.7),
@@ -758,7 +735,7 @@ def draw_cat(p: QPainter, pose: Pose, scale: float, accent: QColor):
     p.setRenderHint(QPainter.Antialiasing)
     p.scale(scale, scale)
     curl = _clamp(pose.curl, 0.0, 1.0)
-    if pose.lean:                                    # a curled-up cat turns round the middle of its ball
+    if pose.lean:
         p.translate(-1.0 * curl, -14.5 * curl)
         p.rotate(pose.lean)
         p.translate(1.0 * curl, 14.5 * curl)
@@ -797,9 +774,9 @@ def draw_cat(p: QPainter, pose: Pose, scale: float, accent: QColor):
     tmag = abs(turn)
     if walk > 0.001:
         u = pose.walk_ph / (2.0 * math.pi)
-        reach = 0.55 + 0.45 * _clamp(stride / 4.8, 0.0, 1.0)         # short steps are lifted less
+        reach = 0.55 + 0.45 * _clamp(stride / 4.8, 0.0, 1.0)
         run = _clamp((stride - 4.8) / 1.2, 0.0, 1.0)                 # 0 = walking, 1 = running: the diagonal pairs
-        stance = _lerp(0.6, 0.48, run)                               # step together and the foot is on the ground less
+        stance = _lerp(0.6, 0.48, run)
         reach *= 1.0 + 0.5 * run
         for key, foot, off, lift in (("h_n", h_n, 0.0, 3.4), ("f_n", f_n, _lerp(0.25, 0.5, run), 3.4), ("h_f", h_f, 0.5, 3.4),
                                      ("f_f", f_f, _lerp(0.75, 1.0, run), 3.4)):
@@ -815,12 +792,12 @@ def draw_cat(p: QPainter, pose: Pose, scale: float, accent: QColor):
             else:
                 gait[key] = (_lerp(20.0, _hind_foot_angle(sw, st), walk), 0.0, 0.0)
         pel = 1.2 * math.cos(4.0 * math.pi * u) * walk
-        sph_bob = [pel, 0.35 * pel, _lerp(-0.8, 0.8, run) * pel, _lerp(-1.1, 1.1, run) * pel]    # running: the whole body bounces
+        sph_bob = [pel, 0.35 * pel, _lerp(-0.8, 0.8, run) * pel, _lerp(-1.1, 1.1, run) * pel]
         bob = sph_bob[2]
         head_bob = -1.3 * math.cos(4.0 * math.pi * (u - 0.07)) * walk
         nod = 1.6 * math.sin(4.0 * math.pi * (u - 0.07)) * walk
         sway = 1.1 * math.sin(2.0 * math.pi * u) * walk
-    f_n[1] -= 2.6 * max(0.0, pose.knead)                  # kneading: the front paws push up and down in turn
+    f_n[1] -= 2.6 * max(0.0, pose.knead)
     f_f[1] -= 2.6 * max(0.0, -pose.knead)
 
     # --- turning: the front and the rear half of the body turn about the vertical axis; x' is where a point is on the
@@ -839,7 +816,6 @@ def draw_cat(p: QPainter, pose: Pose, scale: float, accent: QColor):
     proj_f, cs_f, sn_f = girdle(2)
     proj_n, cs_n, sn_n = girdle(3)
 
-    # --- the head: where it is (in the plane of the body), and where its mouth and ear are (for a paw that washes it)
     yaw = _clamp(pose.yaw + pose_yaw, -1.0, 1.0)
     roll = pose_roll + pose.head_r + 7.0 * pose.gy + nod
     pivot = (neck[0], neck[1] + pose.head_y + head_bob - 0.5 * pose.breath)
@@ -851,7 +827,6 @@ def draw_cat(p: QPainter, pose: Pose, scale: float, accent: QColor):
         x, y = _rot(lx * sgn, ly, roll)
         return (head_c[0] + x, head_c[1] + y)
 
-    # --- the paws that go up
     near_goal, far_goal = f_n, f_f
     if pose.paw > 0.01 or pose.reach > 0.01:
         lick, wipe = head_pt(5.0 + 4.0 * abs(yaw), 6.0), head_pt(-1.0, -7.0)
@@ -871,7 +846,7 @@ def draw_cat(p: QPainter, pose: Pose, scale: float, accent: QColor):
         rx0, ry0 = root[0] + sdx, root[1] + bob + sdy
         knee, foot2 = _ik((rx0, ry0), foot, l_front, l_front, 1.0, 1.6 if raised else 1.25)
         pr, pk, pf = proj_f(rx0, ry0, z + sway), proj_f(knee[0], knee[1], z + sway), proj_f(foot2[0], foot2[1], z + dz)
-        if raised:                                                   # lifted to the face: the paw follows the arm
+        if raised:
             angle = math.degrees(math.atan2(pf[1] - pk[1], pf[0] - pk[0])) - 90.0
         else:
             angle = ang * (1.0 if cs_f >= 0.0 else -1.0)
@@ -897,7 +872,7 @@ def draw_cat(p: QPainter, pose: Pose, scale: float, accent: QColor):
         return pt[2] + 0.5 * ph[2], samples, ws, _paw_path(pt[0], pt[1], rx_h, 2.1, angle)
 
     parts = []
-    near = []                                        # legs in front of the body: drawn as one shape with it
+    near = []
     leg_alpha = min(1.0, legs * 1.5)
 
     def separate(leg, fill, strength):
@@ -913,7 +888,7 @@ def draw_cat(p: QPainter, pose: Pose, scale: float, accent: QColor):
             near.append((kind, leg))
         elif leg_alpha >= 0.99:
             parts.append((leg[0], 1.0, separate(leg, _FAR, 0.7)))
-        elif leg_alpha > 0.4:                       # tucking the legs away: they thin out instead of fading
+        elif leg_alpha > 0.4:
             shrunk = (leg[0], leg[1], [w * leg_alpha ** 2 for w in leg[2]], leg[3])
             parts.append((leg[0], 1.0, separate(shrunk, _FAR, 0.7)))
 
@@ -949,7 +924,7 @@ def draw_cat(p: QPainter, pose: Pose, scale: float, accent: QColor):
         p.setPen(Qt.NoPen)
         p.setBrush(brush)
         p.drawPath(body)
-        p.save()                                    # the ginger patches, on the side that is turned to us
+        p.save()
         p.setClipPath(body)
         p.setPen(Qt.NoPen)
         p.setBrush(_GINGER)
@@ -973,14 +948,13 @@ def draw_cat(p: QPainter, pose: Pose, scale: float, accent: QColor):
         for _kind, leg in near:
             _limb_fill(p, leg[1], leg[2], brush)
             _paw_fill(p, leg[3], brush)
-        for kind, leg in near:                      # the fold of the thigh and the back of the upper arm
+        for kind, leg in near:
             if kind == "hind":
                 _limb_edge(p, leg[1], leg[2], 0, 8, (1.0, -0.3), 175)
             else:
                 _limb_edge(p, leg[1], leg[2], 2, 9, (-1.0, 0.2), 120)
     parts.append((0.0, 1.0, draw_body))
 
-    # --- the tail: behind the body, or (curled up, wrapped round the front) in front of it
     standing = _clamp((raw.get("stand", 0.0) + raw.get("stretch", 0.0)) / total, 0.0, 1.0)
     tail3 = _tail_points(tail_base, pose.tail_up * standing * (1.0 - curl), pose.tail_bend, pose.tail_side,
                          _clamp(pose.tail_low, 0.0, 1.0) * standing * (1.0 - curl))
@@ -993,10 +967,9 @@ def draw_cat(p: QPainter, pose: Pose, scale: float, accent: QColor):
     if curl > 0.5:
         tail_depth = 0.6
     parts.append((tail_depth, min(1.0, (curl - 0.5) * 3.0) if curl > 0.5 else 1.0, lambda: _draw_tail(p, tail_pts)))
-    if tail_depth < 0.0 and curl < 0.5:                # the tail is behind the body: blend its root into the rump
+    if tail_depth < 0.0 and curl < 0.5:
         parts.append((0.3, 1.0, lambda: _draw_tail_root(p, tail_pts, _TAILFILL)))
 
-    # --- collar: a ring round the neck; only the half that is turned to us is seen, the tag hangs in front
     ncx, ncy, _nd = proj_n(neck[0], neck[1] + pose.head_y + head_bob, sway)
 
     def draw_collar():
@@ -1011,11 +984,10 @@ def draw_cat(p: QPainter, pose: Pose, scale: float, accent: QColor):
         p.drawPath(ring)
         p.setPen(QPen(accent, 2.4, Qt.SolidLine, Qt.RoundCap))
         p.drawPath(ring)
-        if sn_n > 0.15:                             # the tag is on the front of the neck
+        if sn_n > 0.15:
             _blob(p, _oval(ncx + 5.6 * cs_n, ncy + 1.2 + 2.2 * sn_n + 1.6, 1.5, 1.5), _TAG)
     parts.append((999.0, 1.0, draw_collar))
 
-    # --- the head
     hx, hy, _hd = proj_n(head_c[0], head_c[1], sway)
     facing_way = 1.0 - 2.0 * _smooth(0.1, 0.6, -yaw)               # nose down is clockwise facing right, the other way round facing left
     screen_roll = roll * abs(cs_n) * facing_way

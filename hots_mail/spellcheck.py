@@ -78,7 +78,6 @@ def valid_code(code) -> bool:
 
 
 def language_name(code: str) -> str:
-    """Native name of a dictionary language, e.g. 'polski', 'español (México)'."""
     if code == "en":
         return "English"
     loc = QLocale(code.replace("-", "_"))
@@ -97,7 +96,6 @@ def language_name(code: str) -> str:
 
 
 def installed_languages() -> dict[str, str]:
-    """{code: path to the dictionary without extension} for every dictionary on disk."""
     found: dict[str, str] = {}
     for root in (Path(resource_path("dictionaries")), USER_DICT_DIR):
         try:
@@ -113,7 +111,6 @@ def installed_languages() -> dict[str, str]:
 
 
 def chosen_languages(settings: dict | None = None) -> list[str]:
-    """Languages the person ticked; by default the interface language (or English)."""
     settings = load_settings() if settings is None else settings
     available = installed_languages()
     saved = settings.get("spell_langs")
@@ -182,7 +179,7 @@ def is_skipped_line(text: str, next_text: str) -> bool:
 class SpellChecker(QObject):
     """One shared checker for the whole program; use `get_checker()`."""
 
-    changed = Signal()                       # results may differ now: highlighters re-run
+    changed = Signal()
     _loaded = Signal()
 
     def __init__(self):
@@ -205,16 +202,13 @@ class SpellChecker(QObject):
         self._unload_timer.setInterval(_UNLOAD_AFTER_MS)
         self._unload_timer.timeout.connect(self._unload)
 
-    # ---- state
     @property
     def ready(self) -> bool:
-        """True when checking is on and every wanted dictionary has been loaded."""
         with self._lock:
             return (self._enabled and bool(self._dicts) and not self._loading
                     and all(c in self._dicts or c in self._failed for c in self._wanted))
 
     def set_active(self, active: bool):
-        """The compose window calls this when it is shown (True) or hidden (False)."""
         self._active = active
         if active:
             self._unload_timer.stop()
@@ -225,7 +219,6 @@ class SpellChecker(QObject):
             self._unload_timer.start()
 
     def refresh(self):
-        """Re-read the settings (language list, on/off) and load what is missing."""
         settings = load_settings()
         self._enabled = _Dictionary is not None and setting_flag(settings, "spellcheck", True)
         available = installed_languages()
@@ -284,7 +277,6 @@ class SpellChecker(QObject):
         import gc
         gc.collect()
 
-    # ---- words
     def _load_user_words(self):
         try:
             lines = USER_WORDS_PATH.read_text(encoding="utf-8").splitlines()
@@ -311,7 +303,6 @@ class SpellChecker(QObject):
         self.changed.emit()
 
     def ignore_word(self, word: str):
-        """Ignores a word until the program is closed."""
         self._ignored.add(word.strip().lower())
         self._cache.clear()
         self.changed.emit()
@@ -413,9 +404,6 @@ def get_checker() -> SpellChecker:
 # --------------------------------------------------------------------------- highlighter
 
 class SpellHighlighter(QSyntaxHighlighter):
-    """Red wavy underline under misspelled words. It only draws over the text; the message
-    itself (and the HTML that is sent) is not touched."""
-
     def __init__(self, editor, checker: SpellChecker):
         super().__init__(editor.document())
         self._editor = editor
@@ -445,7 +433,7 @@ class SpellHighlighter(QSyntaxHighlighter):
                 caret = cursor.positionInBlock()
                 self._caret_block = block.blockNumber()
         for start, end, word in find_words(text):
-            if start < caret <= end:             # still being typed (caret inside or right after the word)
+            if start < caret <= end:
                 continue
             if not self._checker.is_correct(word):
                 self.setFormat(start, end - start, self._fmt)
@@ -461,7 +449,6 @@ class SpellHighlighter(QSyntaxHighlighter):
 
 
 def word_at(text: str, pos: int):
-    """(start, end, word) of the checkable word at a position in a line, or None."""
     for start, end, word in find_words(text):
         if start <= pos <= end:
             return start, end, word
@@ -471,10 +458,8 @@ def word_at(text: str, pos: int):
 # --------------------------------------------------------------------------- downloading
 
 class DictionaryDownloader(QThread):
-    """Downloads one language into %APPDATA%\\HOTS Mail\\dictionaries."""
-
     finished_ok = Signal(str)
-    failed = Signal(str, str)                # code, reason
+    failed = Signal(str, str)
 
     def __init__(self, code: str, parent=None):
         super().__init__(parent)

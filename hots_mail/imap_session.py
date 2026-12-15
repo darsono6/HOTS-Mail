@@ -92,7 +92,6 @@ def drop(email: str):
 
 
 def warm(acc, password: str, folder: str, purpose: str):
-    """Opens the connection of a purpose in the background, so the first use does not wait for the login."""
     session = get(acc, password, purpose)
 
     def connect():
