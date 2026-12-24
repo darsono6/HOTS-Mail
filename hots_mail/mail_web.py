@@ -25,6 +25,7 @@ from .constants import DARK
 from .i18n import T
 from .icons import FIF
 from .linkify import linkify_text
+from .safe_files import clean_name, mark_as_downloaded
 from .widgets_qt import HOTSContextMenu
 
 log = _log.get("mail_web")
@@ -485,7 +486,7 @@ class MailView(QWebEngineView):
     def _save_image(self, data: bytes, mime: str, name: str):
         ext = self._image_extension(data, mime)
         stem = os.path.splitext(unquote(name.rsplit("/", 1)[-1]))[0]
-        stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", stem).strip(" .") or "image"
+        stem = clean_name(stem, "image")
         folder = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.PicturesLocation)
         label = f"{ext[1:].upper()} (*{ext})"
         path, _filter = QFileDialog.getSaveFileName(
@@ -497,6 +498,7 @@ class MailView(QWebEngineView):
         try:
             with open(path, "wb") as handle:
                 handle.write(data)
+            mark_as_downloaded(path)
         except OSError as e:
             log.warning("Could not save the image: %s", _log.explain(e))
 

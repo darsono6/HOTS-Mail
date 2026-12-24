@@ -1,6 +1,5 @@
 import json
 import os
-from email import message_from_bytes, policy
 from email.utils import parseaddr, parsedate_to_datetime
 
 from PySide6.QtCore import QPoint, Qt, Signal
@@ -8,6 +7,7 @@ from PySide6.QtGui import QGuiApplication, QIcon, QPixmap
 from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 
 from .constants import DARK
+from .errors import friendly
 from .frameless import FramelessWindow
 from .home_page import Elided
 from .i18n import T
@@ -15,15 +15,17 @@ from .icons import FIF
 from .inbox_view import TOOLBAR_HINT_WIDTH, _HoverFilter, _HoverHint
 from .reader_view import ReaderView
 from .resource_utils import resource_path
+from .safe_mail import parse_message
+from .safe_files import clean_name, mark_as_downloaded
 from .sync import (_attachment_bytes, _attachment_name, _attachment_parts, _inline_images, _part_text,
                    _unsubscribe_info)
 from .widgets_qt import (
-    HOTSButton, ask_save_path, downloads_path, enable_rounded_corners, fade_line_style, quiet_faulthandler,
+    HOTSButton, HOTSDialog, ask_save_path, downloads_path, enable_rounded_corners, fade_line_style, quiet_faulthandler,
 )
 
 
 def parse_eml(raw: bytes):
-    msg = message_from_bytes(raw, policy=policy.default)
+    msg = parse_message(raw)
     html = text = ""
     part = msg.get_body(preferencelist=("html", "plain"))
     if part is not None:
@@ -199,14 +201,22 @@ class EmlWindow(FramelessWindow):
             self.close()
 
     def _save_raw(self):
-        start = downloads_path((self._row["subject"] or "mail")[:80].replace("/", "_").replace("\\", "_") + ".eml")
+        start = downloads_path(clean_name((self._row["subject"] or "")[:80], "mail") + ".eml")
         with quiet_faulthandler():
             path, _filter = QFileDialog.getSaveFileName(self, T("mail_save_eml"), start, "E-mail (*.eml)")
         if path:
             if not path.lower().endswith(".eml"):
                 path += ".eml"
+            self._write_file(path, self._raw)
+
+    def _write_file(self, path: str, data: bytes):
+        try:
             with open(path, "wb") as f:
-                f.write(self._raw)
+                f.write(data)
+        except OSError as e:
+            HOTSDialog.error(self, T("reader_save_title"), T("att_failed", error=friendly(str(e), short=True)))
+            return
+        mark_as_downloaded(path)
 
     def _open_attachment(self, index: int):
         if not 0 <= index < len(self._parts):
@@ -221,5 +231,4 @@ class EmlWindow(FramelessWindow):
             return
         path = ask_save_path(self, T("reader_save_title"), name)
         if path:
-            with open(path, "wb") as f:
-                f.write(data)
+            self._write_file(path, data)

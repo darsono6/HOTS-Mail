@@ -68,6 +68,9 @@ def _encode_image(image: QImage):
     return kind, bytes(data)
 
 
+_PROGRAM_EXT = (".exe", ".msi", ".bat", ".cmd", ".com", ".scr", ".js", ".vbs", ".jar", ".dll", ".lnk", ".iso")
+
+
 def _addresses(text: str):
     found = [addr.strip() for _name, addr in getaddresses([text.replace(";", ",")]) if addr.strip()]
     if any("@" not in a or " " in a for a in found):
@@ -998,11 +1001,19 @@ class ComposePage(HOTSPage):
                 break
             self._attachments.append(path)
             self._set_message("", error=False)
+            self._warn_programs()
         self._refresh_attachments()
+
+    def _warn_programs(self):
+        if any(path.lower().endswith(_PROGRAM_EXT) for path in self._attachments):
+            self._set_message(T("compose_warn_program"))
 
     def _remove_file(self, path: str):
         if path in self._attachments:
             self._attachments.remove(path)
+            if self._msg.text() == T("compose_warn_program"):
+                self._set_message("", error=False)
+            self._warn_programs()
         self._refresh_attachments()
 
     def _is_dirty(self) -> bool:

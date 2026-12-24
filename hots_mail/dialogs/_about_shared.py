@@ -12,6 +12,7 @@ from PySide6.QtCore import QThread, QStandardPaths, Signal
 
 from ..bg_tasks import is_shutting_down
 from ..i18n import T
+from ..safe_files import mark_as_downloaded
 
 
 def _build_ssl_context():
@@ -33,13 +34,21 @@ def _build_ssl_context():
     except Exception:
         return ssl.create_default_context()
 
-APP_VERSION = "1.0"
+APP_VERSION = "1.1"
 
 GITHUB_REPO = "darsono6/HOTS-Mail"
 GITHUB_API_LATEST_RELEASE = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 GITHUB_RELEASES_URL = f"https://github.com/{GITHUB_REPO}/releases"
 SITE_VERSION_URL = "https://hotstools.com/mail/version.txt"
 SITE_PAGE_URL = "https://hotstools.com/mail/"
+PRIVACY_URL = "https://hotstools.com/mail/privacy/"
+PRIVACY_URL_PL = "https://hotstools.com/pl/mail/privacy/"
+
+
+def privacy_url() -> str:
+    """The privacy policy page in the interface language (Polish has its own page, the rest use English)."""
+    from ..i18n import current_lang
+    return PRIVACY_URL_PL if current_lang() == "pl" else PRIVACY_URL
 _SITE_VERSION_RE = re.compile(r"\d{1,5}(\.\d{1,5}){0,3}")
 _MAX_RESPONSE_BYTES = 1_000_000
 _TAG_RE = re.compile(r"[\w.+\-]{1,32}")
@@ -153,14 +162,6 @@ def _move_to_unique_name(tmp: Path, directory: Path, name: str) -> Path:
     raise _DownloadError(_safe_t("about_dl_err_write"))
 
 
-def _mark_as_downloaded(path: Path):
-    try:
-        with open(f"{path}:Zone.Identifier", "w", encoding="ascii") as f:
-            f.write("[ZoneTransfer]\r\nZoneId=3\r\n")
-    except OSError:
-        pass
-
-
 class _DownloadWorker(QThread):
     progress = Signal(int)
     finished_ok = Signal(str)
@@ -212,7 +213,7 @@ class _DownloadWorker(QThread):
 
             final = _move_to_unique_name(tmp, directory, self._asset["name"])
             tmp = None
-            _mark_as_downloaded(final)
+            mark_as_downloaded(final)
             self.finished_ok.emit(str(final))
         except _DownloadError as e:
             self.failed.emit(str(e))

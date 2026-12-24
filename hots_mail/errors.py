@@ -6,6 +6,7 @@ _RULES = (
     ("err_gone", re.compile(r"Message not found on the server")),
     ("err_blocked", re.compile(r"\b10013\b")),
     ("err_reauth", re.compile(r"invalid_grant")),
+    ("err_content", re.compile(r"potential\s+security\s+issue|BlockedMessage|\b552\b[\s-]+5\.7\.0", re.I)),
     ("err_size", re.compile(r"\b552\b|\b5\.3\.4\b|message size|too large|size limit|exceeds.*size", re.I)),
     ("err_login", re.compile(r"AUTHENTICATIONFAILED|Invalid credentials|LOGIN failed|authentication failed|\b535\b", re.I)),
     ("err_cert", re.compile(r"CERTIFICATE_VERIFY_FAILED|SSLCertVerificationError")),

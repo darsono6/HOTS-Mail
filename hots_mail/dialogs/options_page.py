@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, QRectF, QRegularExpression, QSize, QTimer, Signal
 from PySide6.QtGui import QColor, QConicalGradient, QPainter, QPen, QRegularExpressionValidator
 
-from .. import accounts, autostart, db, mailto, sender_icons, sounds
+from .. import accounts, autostart, db, mailto, sender_icons, sounds, weather
 from ..contact_photo import refresh_account_avatars
 from ..home_page import Elided
 from ..icons import FIF
@@ -357,7 +357,7 @@ class OptionsPage(HOTSPage):
     def __init__(self, parent=None, on_account_add=None, on_account_edit=None, on_account_clear=None,
                  on_account_free=None, on_account_remove=None, on_about=None, on_support=None, on_language=None, on_appearance=None,
                  on_live_glow=None, on_live_transparency=None, on_restart=None, get_password_hash=None,
-                 set_password_hash=None):
+                 set_password_hash=None, on_weather=None):
         super().__init__("optionsInterface", FIF.SETTING, T("btn_options"), parent)
         self._update_worker = None
         self._download_worker = None
@@ -368,6 +368,7 @@ class OptionsPage(HOTSPage):
         self._on_live_glow = on_live_glow
         self._on_live_transparency = on_live_transparency
         self._on_restart = on_restart
+        self._on_weather = on_weather
         self._get_password_hash = get_password_hash
         self._set_password_hash = set_password_hash
         self._pw_hash = ""
@@ -1159,16 +1160,17 @@ class OptionsPage(HOTSPage):
         v.addWidget(quotes_cb)
         weather_cb = HOTSSwitch(T("opt_home_weather"), font_pt=9, spacing=10)
         weather_cb.setChecked(setting_flag(settings, "weather_on", False))
-        weather_cb.toggled.connect(lambda checked: self._save_flag("weather_on", checked))
+        weather_cb.toggled.connect(self._toggle_weather)
         v.addWidget(weather_cb)
         row = QHBoxLayout()
         row.setSpacing(6)
         row.addWidget(_row_label(T("opt_weather_city")))
-        city = QLineEdit(str(settings.get("weather_city") or ""))
+        cities = weather.load_cities(settings)
+        city = QLineEdit(cities[0]["city"] if cities else "")
         city.setMaxLength(60)
         city.setFixedWidth(220)
         attach_fluent_tip(city, T("opt_weather_city_tip"), width=300)
-        city.editingFinished.connect(lambda: self._set_weather_city(city.text()))
+        city.editingFinished.connect(lambda: weather.set_home_city(city.text()))
         row.addWidget(city)
         row.addStretch()
         v.addLayout(row)
@@ -1183,11 +1185,6 @@ class OptionsPage(HOTSPage):
     def _set_home_text(self, key: str, text: str):
         fresh = load_settings()
         fresh[key] = text.strip()
-        save_settings(fresh)
-
-    def _set_weather_city(self, text: str):
-        fresh = load_settings()
-        fresh["weather_city"] = text.strip()
         save_settings(fresh)
 
     def _build_focus_panel(self) -> QWidget:
@@ -1474,6 +1471,11 @@ class OptionsPage(HOTSPage):
         super().showEvent(event)
         self.sync_notify_switches()
         self._refresh_default_mail()
+
+    def _toggle_weather(self, checked: bool):
+        self._save_flag("weather_on", checked)
+        if self._on_weather:
+            self._on_weather()
 
     def _save_flag(self, key: str, value: bool):
         fresh = load_settings()

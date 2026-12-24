@@ -230,7 +230,11 @@ def _refresh_token(acc, refresh_token: str, key: str) -> str:
     if p["refresh_scope"]:
         data["scope"] = p["refresh_scope"]
     log.info("Refreshing the %s access token for %s", acc.auth, _log.mask(acc.email))
-    tokens = _post(p["token_url"], data)
+    try:
+        tokens = _post(p["token_url"], data)
+    except OAuthError as e:
+        log.warning("Token refresh failed for %s (%s): %s", _log.mask(acc.email), acc.auth, e)
+        raise
     token = tokens.get("access_token", "")
     if not token:
         raise OAuthError("no access token was returned")

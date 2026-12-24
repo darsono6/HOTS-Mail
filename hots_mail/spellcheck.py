@@ -28,6 +28,7 @@ from PySide6.QtGui import QColor, QSyntaxHighlighter, QTextCharFormat
 from .bg_tasks import is_shutting_down, start_bg_thread
 from .constants import SETTINGS_PATH, load_settings, save_settings, setting_flag
 from .resource_utils import resource_path
+from .win_spell import open_dictionary, supported_tags
 
 try:
     from spylls.hunspell import Dictionary as _Dictionary
@@ -107,6 +108,10 @@ def installed_languages() -> dict[str, str]:
                 continue
             if (entry / "index.dic").is_file() and (entry / "index.aff").is_file():
                 found[entry.name] = str(entry / "index")
+    covered = {code.partition("-")[0].lower() for code in found}
+    for tag in supported_tags():
+        if valid_code(tag) and tag not in found and tag.partition("-")[0].lower() not in covered:
+            found[tag] = ""
     return dict(sorted(found.items()))
 
 
@@ -118,7 +123,8 @@ def chosen_languages(settings: dict | None = None) -> list[str]:
         return [c for c in saved if c in available]
     from .i18n import pick_lang
     ui = pick_lang(settings)
-    for code in (ui, "en"):
+    system = QLocale.system().name().replace("_", "-")
+    for code in (system, system.partition("-")[0], ui, "en"):
         if code in available:
             return [code]
     return []
@@ -126,10 +132,10 @@ def chosen_languages(settings: dict | None = None) -> list[str]:
 
 def status() -> tuple[str, dict]:
     """What the settings page shows: (i18n key, format arguments)."""
-    if _Dictionary is None:
-        return "spell_status_nolib", {"cmd": f'"{sys.executable}" -m pip install spylls'}
     found = installed_languages()
     if not found:
+        if _Dictionary is None:
+            return "spell_status_nolib", {"cmd": f'"{sys.executable}" -m pip install spylls'}
         return "spell_status_nodicts", {"path": str(resource_path("dictionaries"))}
     failed = sorted(get_checker()._failed)
     if failed:
@@ -220,7 +226,7 @@ class SpellChecker(QObject):
 
     def refresh(self):
         settings = load_settings()
-        self._enabled = _Dictionary is not None and setting_flag(settings, "spellcheck", True)
+        self._enabled = setting_flag(settings, "spellcheck", True)
         available = installed_languages()
         self._wanted = [c for c in chosen_languages(settings) if c in available] if self._enabled else []
         to_start = []
@@ -250,8 +256,11 @@ class SpellChecker(QObject):
         dictionary = None
         started = time.monotonic()
         try:
-            dictionary = _Dictionary.from_files(path)
-            print(f"spellcheck: loaded {code!r} in {time.monotonic() - started:.1f} s", flush=True)
+            dictionary = open_dictionary(code)
+            source = "Windows" if dictionary is not None else "spylls"
+            if dictionary is None:
+                dictionary = _Dictionary.from_files(path)
+            print(f"spellcheck: loaded {code!r} ({source}) in {time.monotonic() - started:.1f} s", flush=True)
         except Exception as e:
             print(f"spellcheck: cannot load dictionary {code!r} from {path!r}: {e!r}", flush=True)
         with self._lock:

@@ -58,6 +58,10 @@ jobs:
             --nofollow-import-to=colorthief `
             hots_mail_launcher.pyw
 
+      - name: Check that Qt WebEngine is in the build
+        run: |
+          if (-not (Get-ChildItem -Path dist -Recurse -Filter QtWebEngineProcess.exe)) { throw "QtWebEngineProcess.exe is missing from the build" }
+
       - name: Install Inno Setup
         run: choco install innosetup -y
 

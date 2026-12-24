@@ -21,7 +21,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import QColor, QPalette, QIcon, QCursor, QPainter, QPen
 
 import shiboken6
-from .constants import DARK, EFFECTS, IS_LIGHT_THEME, accent_rgba
+from .constants import DARK, EFFECTS, IS_LIGHT_THEME, accent_rgba, load_settings, save_settings
 from .bg_tasks import is_shutting_down, register_wakeup
 from .icons import FIF, AppIcon, make_qicon
 from .ui_parts import IconWidget, IndeterminateProgressRing, TransparentToolButton
@@ -182,9 +182,15 @@ def ask_save_path(parent, title: str, name: str) -> str:
     all_files = T("reader_all_files") + " (*)"
     typed = f"{ext[1:].upper()} (*{ext});;{all_files}" if re.fullmatch(r"\.\w{1,10}", ext) else all_files
     with quiet_faulthandler():
-        path, chosen = QFileDialog.getSaveFileName(parent, title, downloads_path(name), typed)
+        folder = str(load_settings().get("attachment_dir") or "")
+        start = os.path.join(folder, name) if os.path.isdir(folder) else downloads_path(name)
+        path, chosen = QFileDialog.getSaveFileName(parent, title, start, typed)
     if path and typed != all_files and chosen != all_files and not path.lower().endswith(ext.lower()):
         path += ext
+    if path:
+        settings = load_settings()
+        settings["attachment_dir"] = os.path.dirname(path)
+        save_settings(settings)
     return path
 
 

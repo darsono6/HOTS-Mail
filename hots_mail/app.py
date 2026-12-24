@@ -23,6 +23,7 @@ from .notification_popup import NotificationPopup
 from .inbox_view import InboxView
 from . import accounts, codes, db, google_contacts, imap_session, mailto, sender_icons, sounds
 from .eml_view import EmlWindow
+from .safe_files import clean_name, safe_filename
 from .notice_toast import NoticeToast
 from .undo_toast import UndoToast
 from .contact_photo import account_avatar_hq, set_account_photo
@@ -133,11 +134,6 @@ def _clean_tmp(stale_only: bool):
             _remove_tmp(entry.path)
 
 
-def _safe_filename(name: str) -> str:
-    cleaned = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", os.path.basename(name.replace("\\", "/"))).strip(". ")
-    return cleaned or "attachment"
-
-
 class _ExternalActivateSignals(QObject):
     activate = Signal()
 
@@ -148,7 +144,7 @@ class MailWindow(FramelessWindow):
     _home_ready = Signal(int, object)
     _others_ready = Signal(str, object)
 
-    _RAIL_KEYS = {"mainWidget": "home", "inboxWidget": "inbox", "accountInterface": "options", "composeInterface": "inbox", "contactsInterface": "contacts", "about": "options", "support": "options", "options": "options"}
+    _RAIL_KEYS = {"mainWidget": "home", "inboxWidget": "inbox", "accountInterface": "options", "composeInterface": "inbox", "contactsInterface": "contacts", "weatherInterface": "weather", "about": "options", "support": "options", "options": "options"}
 
     def __init__(self, on_before_show=None, start_hidden=False, locked=False):
         super().__init__()
@@ -252,8 +248,11 @@ class MailWindow(FramelessWindow):
         register_wakeup(lambda: _k32.SetEvent(shutdown_handle))
 
     def _open_startup_mailto(self):
-        self._open_mailto(mailto.find_in_args(sys.argv[1:]))
+        url = mailto.find_in_args(sys.argv[1:])
+        self._open_mailto(url)
         self._open_eml_file(mailto.find_eml_in_args(sys.argv[1:]))
+        if url:
+            self._restore_and_activate()
 
     def _open_eml_file(self, path: str):
         if not path:
@@ -446,6 +445,8 @@ class MailWindow(FramelessWindow):
         self._rail.add_tile("home", FIF.HOME, "HOTS Mail", on_click=self._go_home)
         self._rail.add_tile("inbox", FIF.MAIL, T("nav_inbox"), on_click=self._go_inbox)
         self._rail.add_tile("contacts", FIF.CONTACTS, T("nav_contacts"), on_click=self._go_contacts)
+        self._rail.add_tile("weather", FIF.WEATHER, T("nav_weather"), on_click=self._go_weather)
+        self._sync_weather_tile()
         self._rail.add_tile("accounts", FIF.PERSON, T("mail_accounts"), bottom=True, focus=False,
                             on_click=lambda: self._inbox.open_account_menu(self._rail.tile("accounts")))
         self._rail.add_tile("options", FIF.SETTING, T("btn_options"),
@@ -824,6 +825,16 @@ class MailWindow(FramelessWindow):
         self._inbox.clear_selection()
         self._reload_mail()
         self._run_next_action()
+
+    def _sync_weather_tile(self):
+        on = setting_flag(load_settings(), "weather_on", False)
+        self._rail.tile("weather").setVisible(on)
+        if not on and hasattr(self, "_page_history"):
+            self._page_history = [p for p in self._page_history if p is not self._weather_page]
+
+    def _go_weather(self):
+        self.switchTo(self._weather_page)
+        self._sync_rail()
 
     def _go_contacts(self):
         self._contacts_page.reload_async()
@@ -1357,7 +1368,9 @@ class MailWindow(FramelessWindow):
             body = db.body(conn, self._folder, uid)
         finally:
             conn.close()
-        return json.loads(body["attachments"] or "[]") if body is not None else []
+        if body is None:
+            return []
+        return [[safe_filename(name), size] for name, size in json.loads(body["attachments"] or "[]")]
 
     def _save_attachment(self, index: int):
         uid = self._inbox.selected_uid
@@ -1373,7 +1386,7 @@ class MailWindow(FramelessWindow):
         if names[index][0].lower().endswith(".eml"):
             self._open_attachment_eml(acc, password, uid, index)
             return
-        path = ask_save_path(self, T("reader_save_title"), _safe_filename(names[index][0]))
+        path = ask_save_path(self, T("reader_save_title"), names[index][0])
         if not path:
             return
         self._run_download(AttachmentWorker(acc, password, self._folder, uid, index, path, self), Path(path).name)
@@ -1558,12 +1571,7 @@ class MailWindow(FramelessWindow):
         self._compose_page.start(mode, row, body, "", self._account.email)
         self.switchTo(self._compose_page)
         self._sync_rail()
-        if self.isMinimized():
-            self.showNormal()
-        else:
-            self.show()
-        self.raise_()
-        self.activateWindow()
+        self._restore_and_activate()
 
     def _save_eml(self):
         uid = self._inbox.selected_uid
@@ -1580,7 +1588,7 @@ class MailWindow(FramelessWindow):
             conn.close()
         if row is None:
             return
-        start = downloads_path(_safe_filename(row["subject"] or "mail") + ".eml")
+        start = downloads_path(clean_name(row["subject"] or "", "mail") + ".eml")
         with quiet_faulthandler():
             path, _filter = QFileDialog.getSaveFileName(self, T("mail_save_eml"), start, "E-mail (*.eml)")
         if not path:
@@ -2783,6 +2791,7 @@ class MailWindow(FramelessWindow):
     def _build_pages(self):
         from .dialogs import SupportPage, AboutPage, OptionsPage, AccountPage, ComposePage
         from .contacts_page import ContactsPage
+        from .weather_page import WeatherPage
 
         self._compose_page = ComposePage(self)
         self._compose_page.sent.connect(self._on_message_sent)
@@ -2796,6 +2805,9 @@ class MailWindow(FramelessWindow):
         self._contacts_page.show_messages.connect(self._show_contact_messages)
         self._contacts_page.delete_messages.connect(self._delete_contact_messages)
         self.stackedWidget.addWidget(self._contacts_page)
+
+        self._weather_page = WeatherPage(self)
+        self.stackedWidget.addWidget(self._weather_page)
 
         self._account_page = AccountPage(self)
         self._account_page.saved.connect(self._on_account_saved)
@@ -2823,6 +2835,7 @@ class MailWindow(FramelessWindow):
             on_live_glow=self._apply_live_glow,
             on_live_transparency=self._apply_live_transparency,
             on_restart=self._restart_app,
+            on_weather=self._sync_weather_tile,
             get_password_hash=self._get_password_hash,
             set_password_hash=self._set_password_hash,
         )
@@ -2837,20 +2850,27 @@ class MailWindow(FramelessWindow):
         self._options_page.reveal_cat()
         self._inbox.cat_welcome()
 
+    def _full_bleed(self, page) -> bool:
+        return page is getattr(self, "_main_widget", None) or page is getattr(self, "_weather_page", None)
+
     def switchTo(self, page):
-        top = 0 if page is getattr(self, "_main_widget", None) else TITLE_BAR_HEIGHT
+        top = 0 if self._full_bleed(page) else TITLE_BAR_HEIGHT
         self.widgetLayout.setContentsMargins(0, top, 0, 0)
         super().switchTo(page)
 
     def _on_stack_changed(self, _index):
-        top = 0 if self.stackedWidget.currentWidget() is self._main_widget else TITLE_BAR_HEIGHT
+        top = 0 if self._full_bleed(self.stackedWidget.currentWidget()) else TITLE_BAR_HEIGHT
         self.widgetLayout.setContentsMargins(0, top, 0, 0)
         self._sync_rail()
         self._sync_caption_tone()
 
     def _sync_caption_tone(self):
-        on_home = self.stackedWidget.currentWidget() is self._main_widget
-        self.titleBar.set_backdrop_dark(self._main_widget.is_backdrop_dark() if on_home else None)
+        current = self.stackedWidget.currentWidget()
+        if current is self._main_widget:
+            dark = self._main_widget.is_backdrop_dark()
+        else:
+            dark = True if current is getattr(self, "_weather_page", None) else None
+        self.titleBar.set_backdrop_dark(dark)
 
     def _open_account(self, email: str = ""):
         previous = self.stackedWidget.currentWidget()

@@ -45,6 +45,7 @@ def _set_app_user_model_id():
 
 REG_KEY = r"Software\HOTS Mail"
 REG_VAL = "AppPasswordHash"
+_UNREADABLE = "unreadable"
 
 def _reg_get_password() -> str:
     try:
@@ -57,6 +58,7 @@ def _reg_get_password() -> str:
         pass
     except Exception as e:
         print(f"_reg_get_password: cannot read the password hash: {e!r}", flush=True)
+        return _UNREADABLE
 
     return ""
 

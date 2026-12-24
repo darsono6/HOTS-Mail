@@ -5,12 +5,11 @@ import time
 from datetime import date
 
 import shiboken6
-from PySide6.QtCore import Qt, QByteArray, QEvent, QSize, QTimer, QDate, QDateTime, QTime, QLocale, Signal, QPropertyAnimation, QEasingCurve, Property, QRect, QRectF
+from PySide6.QtCore import Qt, QEvent, QSize, QTimer, QDate, QDateTime, QTime, QLocale, Signal, QPropertyAnimation, QEasingCurve, Property, QRect, QRectF
 from PySide6.QtGui import QPainter, QPixmap, QColor, QLinearGradient, QIcon, QPen, QFont, QImageReader, QGuiApplication
-from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import QWidget, QLayout, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame, QScrollArea
 
-from . import quotes, sender_icons, weather, weather_icons
+from . import quotes, sender_icons, weather
 from .bg_tasks import register_qthread
 from .constants import (DARK, USER_WALLPAPER_DIR, load_settings, save_settings, setting_flag,
                         wallpaper_minutes)
@@ -18,6 +17,7 @@ from .contact_photo import ACCOUNT_AVATAR, account_avatar
 from .i18n import T, current_lang
 from .icons import FIF
 from .resource_utils import resource_path
+from .weather_icon import WeatherIcon
 from .widgets_qt import HOTSContextMenu, SmoothWheel, colored_svg_icon, attach_fluent_tip
 
 _IMAGE_EXT = (".jpg", ".jpeg", ".png", ".webp")
@@ -387,57 +387,6 @@ class _SnapScroll(QScrollArea):
         e.accept()
 
 
-_BLANK_SVG = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>'
-
-
-class _WeatherIcon(QSvgWidget):
-    """An animated weather picture. It animates only while visible (not on a hidden page, in the tray or minimised), so the program is not woken up 30 times a second; the last frame stays as a still image."""
-
-    def __init__(self, kind: str, size: int, parent=None):
-        super().__init__(parent)
-        self._kind = kind
-        self._live = None
-        self._frozen = None
-        self.setFixedSize(size, size)
-        self.sync()
-
-    def set_kind(self, kind: str):
-        self._kind = kind
-        if not kind:
-            self._frozen = None
-        self.sync()
-
-    def setText(self, _text: str):
-        self.set_kind("")
-
-    def sync(self):
-        window = self.window()
-        can_see = self.isVisible() and not (window is not None and window.isMinimized())
-        live = self._kind if can_see else ""
-        if live == self._live:
-            return
-        if live:
-            self._frozen = None
-        else:
-            self._frozen = self.grab() if (self._live and self._kind) else None
-        self._live = live
-        self.load(QByteArray(weather_icons.data(live)) if live else QByteArray(_BLANK_SVG))
-
-    def paintEvent(self, e):
-        if self._frozen is not None:
-            QPainter(self).drawPixmap(0, 0, self._frozen)
-        else:
-            super().paintEvent(e)
-
-    def showEvent(self, e):
-        super().showEvent(e)
-        self.sync()
-
-    def hideEvent(self, e):
-        super().hideEvent(e)
-        self.sync()
-
-
 class _IconRow(QWidget):
     def __init__(self, style: str, icon_px: int, parent=None):
         super().__init__(parent)
@@ -456,7 +405,7 @@ class _IconRow(QWidget):
                 widget.deleteLater()
         for part in parts:
             if isinstance(part, tuple):
-                label = _WeatherIcon(part[1], self._icon_px)
+                label = WeatherIcon(part[1], self._icon_px)
             else:
                 label = QLabel(part)
                 label.setStyleSheet(self._style)
@@ -827,7 +776,7 @@ class HomePage(QWidget):
         weather_lay = QHBoxLayout(weather_row)
         weather_lay.setContentsMargins(0, 0, 0, 0)
         weather_lay.setSpacing(8)
-        self._weather_icon = _WeatherIcon("", 60)
+        self._weather_icon = WeatherIcon("", 60)
         self._weather_lbl = QLabel()
         self._weather_lbl.setStyleSheet(
             "color: rgba(255,255,255,0.92); font-size: 12pt; background: transparent;")
@@ -1018,7 +967,7 @@ class HomePage(QWidget):
 
     def eventFilter(self, obj, event):
         if event.type() == QEvent.WindowStateChange and obj is self._watched_window:
-            for icon in self.findChildren(_WeatherIcon):
+            for icon in self.findChildren(WeatherIcon):
                 icon.sync()
         elif event.type() == QEvent.MouseButtonDblClick and obj is self._play_btn and event.button() == Qt.LeftButton:
             self._set_background(self._pick_path(), animate=True)
@@ -1081,7 +1030,8 @@ class HomePage(QWidget):
         """Called when the page is shown and every minute while it is: fetches the weather when the city or unit
         changed or the data is older than 15 minutes, otherwise just redraws it (the forecast switch)."""
         settings = settings if settings is not None else load_settings()
-        city = str(settings.get("weather_city") or "").strip()
+        cities = weather.load_cities(settings)
+        city = cities[0]["city"] if cities else ""
         self._weather_forecast = setting_flag(settings, "weather_forecast", False)
         key = (city, "F" if setting_flag(settings, "weather_fahrenheit", False) else "C")
         wanted = bool(setting_flag(settings, "weather_on", False) and city and key != self._weather_missing)
@@ -1103,21 +1053,19 @@ class HomePage(QWidget):
             self._show_weather()
 
     def _fetch_weather(self, settings: dict, key: tuple):
-        if self._fetcher is not None and shiboken6.isValid(self._fetcher) and self._fetcher.isRunning():
-            return
         city, unit = key
+        home = weather.load_cities(settings)[0]
         self._weather_key = key
         self._weather_ts = time.time()
-        cached = settings.get("weather_geo2_for") == city
         self._fetcher = weather.WeatherFetcher(
-            city, current_lang(), settings.get("weather_lat") if cached else None,
-            settings.get("weather_lon") if cached else None, str(settings.get("weather_place") or ""), unit, self)
-        self._fetcher.done.connect(lambda data, k=key: self._on_weather(k, data))
+            city, current_lang(), home.get("lat"), home.get("lon"), str(home.get("place") or ""),
+            str(home.get("lang") or ""), unit, self)
+        self._fetcher.done.connect(lambda data, k=key, i=home["id"]: self._on_weather(k, i, data))
         self._fetcher.finished.connect(self._fetcher.deleteLater)
         register_qthread(self._fetcher)
         self._fetcher.start()
 
-    def _on_weather(self, key: tuple, data):
+    def _on_weather(self, key: tuple, entry_id: str, data):
         if key != self._weather_key:
             return
         if not data:
@@ -1132,10 +1080,7 @@ class HomePage(QWidget):
             self._apply_extras()
             self._fit_height()
             return
-        fresh = load_settings()
-        fresh.update(weather_geo2_for=key[0], weather_lat=data["lat"], weather_lon=data["lon"],
-                     weather_place=data["place"])
-        save_settings(fresh)
+        weather.remember_place(entry_id, data["lat"], data["lon"], data["place"], data["place_lang"])
         self._weather_data = data
         self._show_weather()
 

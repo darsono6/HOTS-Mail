@@ -33,9 +33,20 @@ A mail program for Gmail, Outlook or any IMAP/SMTP mailbox. Your mail is kept on
 </tr>
 <tr>
 <td align="center"><a href="assets/screenshot_options.webp"><img src="assets/screenshot_options.webp" alt="HOTS Mail - options" width="400"/></a><br/><sub>Options</sub></td>
-<td align="center"><a href="assets/screenshot_support.webp"><img src="assets/screenshot_support.webp" alt="HOTS Mail - the support page" width="400"/></a><br/><sub>Support page</sub></td>
+<td align="center"><a href="assets/weather_page.png"><img src="assets/weather_page.png" alt="HOTS Mail - the weather page" width="400"/></a><br/><sub>weather page</sub></td>
 </tr>
 </table>
+
+---
+
+## What's new in 1.1
+
+- **Safer mail.** Saved attachments are marked as downloaded from the internet, misleading file names are cleaned up, and damaged messages no longer break loading.
+- **Weather page.** A new **Weather** tab with the forecast for up to 4 places, 14 days ahead, with hours and details for each day.
+- **Privacy policy.** The full policy is now at [hotstools.com/mail/privacy](https://hotstools.com/mail/privacy/). It is linked from the **About** window (new *Privacy* button) and from the Google sign-in screen, which also states that HOTS Mail follows the Google API Services User Data Policy, including the Limited Use requirements.
+- **Spell checking.** HOTS Mail now uses the Windows spell checker when Windows has the language, so writing takes far less memory and the dictionary no longer has to load. Other languages still use the built-in dictionaries. Languages you add in Windows appear in **Options** by themselves.
+- **About window.** The footer text wraps on narrow windows instead of pushing the buttons out.
+- **Documentation.** The Privacy section now describes the Google contacts sync accurately (sender photos about every 12 hours; full details only on *Import from Google*) and the weather lookups.
 
 ---
 
@@ -48,12 +59,14 @@ A mail program for Gmail, Outlook or any IMAP/SMTP mailbox. Your mail is kept on
 | Your mail | your own mail provider (IMAP/SMTP) | always, that is the point |
 | Sign-in | Google or Microsoft, in your browser | when you add such an account |
 | Google profile picture | Google | once, at Google sign-in |
-| Google contacts | Google (People API) | only when you press *Import from Google* |
+| Google contacts | Google (People API) | the e-mail addresses and photos of your contacts about every 12 hours, to show sender photos. Names, phone numbers and organisations only when you press *Import from Google* |
 | Update check | GitHub Releases and hotstools.com | on startup. Switch off in **Options → Updates** |
 | Sender logos | DuckDuckGo (default) or Google. **Only the sender's domain name** is sent | on by default. Pick the source or switch off in Options |
-| Weather | Open-Meteo, the location of the chosen city (Santorini until you change it) | on by default; switch it off in Options |
+| Weather | Open-Meteo. The place you type is sent to find it, then its location for the forecast (Santorini until you change it) | on by default; switch it off in Options (this also hides the Weather page) |
 | Dictionaries | GitHub (wooorm/dictionaries) | only when you add a spell-check language |
 | Remote pictures in a mail | the sender's server | only when you allow it |
+
+The full privacy policy, including how the program uses data from your Google account, is at **[hotstools.com/mail/privacy](https://hotstools.com/mail/privacy/)**.
 
 **Remote images and trackers**
 - Remote images are **blocked by default**. You allow them once for one mail, or always.
@@ -189,6 +202,7 @@ Single-key shortcuts do not work while you are typing in a text field (for examp
 - **Contacts**, also from Google. **.eml** files open in their own window. Can be your **default mail program** for `mailto:` links.
 - **Notifications:** alerts, sounds, quiet hours. They do not pop up over a game or a presentation. Tray icon, taskbar badge, start with Windows (straight into the tray).
 - **Home page:** unread mail at a glance, a saying for the day, wallpapers (also your own), optional weather.
+- **Weather page:** up to 4 places, 14-day forecast.
 - Dark and Light themes, accent colors, 5 languages.
 
 ---

@@ -1,6 +1,8 @@
 ﻿
 #define MyAppName "HOTS Mail"
-#define MyAppVersion "1.0"
+#ifndef MyAppVersion
+#define MyAppVersion "1.1"
+#endif
 #define MyAppPublisher "Darsono"
 #define MyAppExeName "HOTS Mail.exe"
 #expr EmitLanguagesSection
@@ -14,6 +16,7 @@ VersionInfoVersion={#MyAppVersion}.0.0
 VersionInfoTextVersion={#MyAppVersion}
 VersionInfoProductVersion={#MyAppVersion}
 VersionInfoProductName={#MyAppName}
+VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppName} Setup
 DefaultDirName={autopf}\{#MyAppName}
 UninstallDisplayIcon={app}\{#MyAppExeName}
@@ -253,10 +256,15 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   ResultCode: Integer;
+  EmlDefault: String;
 begin
   if CurUninstallStep = usUninstall then
   begin
     RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\HOTSMail.Url');
+    RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\HOTSMail.Eml');
+    RegDeleteValue(HKCU, 'Software\Classes\.eml\OpenWithProgids', 'HOTSMail.Eml');
+    if RegQueryStringValue(HKCU, 'Software\Classes\.eml', '', EmlDefault) and (EmlDefault = 'HOTSMail.Eml') then
+      RegDeleteValue(HKCU, 'Software\Classes\.eml', '');
     RegDeleteKeyIncludingSubkeys(HKCU, 'Software\HOTS Mail\Capabilities');
     RegDeleteValue(HKCU, 'Software\RegisteredApplications', '{#MyAppName}');
     RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#MyAppName}');

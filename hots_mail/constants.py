@@ -21,11 +21,7 @@ SENDER_CATEGORIES_PATH = _cfg_dir / "sender_categories.json"
 _FIRST_RUN_SETTINGS = {
     "weather_on": True,
     "weather_forecast": True,
-    "weather_city": "Santorini",
-    "weather_geo2_for": "Santorini",
-    "weather_lat": 36.3932,
-    "weather_lon": 25.4615,
-    "weather_place": "Santorini, GR",
+    "weather_cities": [{"id": "home", "city": "Santorini", "lat": 36.3932, "lon": 25.4615, "place": "Santorini, GR", "lang": "en"}],
 }
 
 

@@ -457,8 +457,9 @@ def _save_sent_copy(acc: Account, password: str, folder: str, msg: EmailMessage)
 def build_message(acc: Account, to: list, cc: list, subject: str, body: str,
                   in_reply_to: str = "", references: str = "", attachments=None, html: str = "", images=None,
                   bcc=None) -> EmailMessage:
+    name, subject, in_reply_to, references = (" ".join(v.split()) for v in (acc.name or "", subject, in_reply_to, references))
     msg = EmailMessage()
-    msg["From"] = formataddr((acc.name, acc.email)) if acc.name else acc.email
+    msg["From"] = formataddr((name, acc.email)) if name else acc.email
     if to:
         msg["To"] = ", ".join(to)
     if cc:

@@ -8,7 +8,6 @@ import re
 import threading
 import time
 from urllib.parse import unquote
-from email import message_from_bytes, policy
 from email.header import decode_header, make_header
 from email.utils import collapse_rfc2231_value, parseaddr, parsedate_to_datetime
 
@@ -19,6 +18,8 @@ from .bg_tasks import is_shutting_down
 from .constants import load_blocked_senders, load_sender_categories, load_settings, prefetch_days, setting_flag
 from . import log as _log
 from .folders import INBOX, decode_utf7, quote, parse_list
+from .safe_mail import parse_message
+from .safe_files import clean_name, mark_as_downloaded, safe_filename
 
 log = _log.get("sync")
 WINDOW = 200                    # messages per page (and how many are shown first on a new folder)
@@ -129,7 +130,7 @@ def _parse_fetch(data: list) -> list:
         if uid is None:
             continue
         flags = _flags(meta)
-        msg = message_from_bytes(item[1], policy=policy.default)
+        msg = parse_message(item[1])
         name, address = parseaddr(str(msg["From"] or ""))
         date_ts = _date_ts(str(msg["Date"] or ""), meta)
         out.append({
@@ -265,7 +266,7 @@ def _fetch_sizes(imap, uids: list) -> dict:
 
 def _index_text(raw: bytes) -> str:
     try:
-        msg = message_from_bytes(raw, policy=policy.default)
+        msg = parse_message(raw)
         part = msg.get_body(preferencelist=("plain", "html"))
         text = ""
         if part is not None:
@@ -497,7 +498,7 @@ def sync_folders(acc: accounts.Account, password: str, folders: list, index: boo
 def _part_text(part) -> str:
     try:
         return part.get_content()
-    except (LookupError, UnicodeDecodeError, KeyError):
+    except (LookupError, ValueError):
         return (part.get_payload(decode=True) or b"").decode("utf-8", "replace")
 
 
@@ -589,16 +590,17 @@ def _attachment_name(part) -> str:
         raw_type = next((str(v) for k, v in part.raw_items() if k.lower() == "content-type"), "")
         found = re.search(r'name\s*=\s*"?([^";]+)', raw_type, re.I)
         name = found.group(1).strip() if found else None
+    clean = safe_filename if name else clean_name
     if not name:
         name = part.get("Content-Description")
     if not name and kind == "message/rfc822":
         inner = part.get_payload(0) if part.is_multipart() and part.get_payload() else None
         name = str(inner["Subject"] or "") if inner is not None else ""
-    name = " ".join(_decode_words(str(name or "")).split())
+    name = clean(" ".join(_decode_words(str(name or "")).split()), "")
     extension = _EXTRA_EXT.get(kind) or (mimetypes.guess_extension(kind) if kind != "application/octet-stream" else "")
     if not name:
         return "attachment" + (extension or "")
-    if extension and "." not in name.rsplit("/", 1)[-1][-6:]:
+    if extension and "." not in name[-6:]:
         name += extension
     return name
 
@@ -820,7 +822,7 @@ def _copy_from_twin(acc: accounts.Account, password: str, folder: str, uid: int,
         raw = next((item[1] for item in data if isinstance(item, tuple)), None) if typ == "OK" else None
         if raw is None:
             raise MessageGone("Message not found on the server")
-        return str(message_from_bytes(raw, policy=policy.default)["Message-ID"] or "").strip()
+        return str(parse_message(raw)["Message-ID"] or "").strip()
 
     session = imap_session.get(acc, password)
     message_id = session.run(folder, ask)
@@ -852,7 +854,7 @@ def fetch_body(acc: accounts.Account, password: str, folder: str, uid: int, mark
 
     raw = imap_session.get(acc, password).run(folder, load)
 
-    msg = message_from_bytes(raw, policy=policy.default)
+    msg = parse_message(raw)
     html = text = ""
     part = msg.get_body(preferencelist=("html", "plain"))
     if part is not None:
@@ -976,7 +978,7 @@ def _attachment_target(imap, uid: int, index: int):
     raw = _fetch_skeleton(imap, uid, False, got[1], numbers)
     if raw is None:
         return None
-    part = _attachment_parts(message_from_bytes(raw, policy=policy.default))[index]
+    part = _attachment_parts(parse_message(raw))[index]
     return part["X-HOTS-Section"], str(part["Content-Transfer-Encoding"] or "7bit").lower(), int(part["X-HOTS-Raw"])
 
 
@@ -1045,11 +1047,13 @@ def save_attachment(acc: accounts.Account, password: str, folder: str, uid: int,
                 _targets[key] = target
         if target is not None:
             _stream_part(acc, password, folder, uid, target, path, progress or (lambda done, total: None))
+            mark_as_downloaded(path)
             return
     raw = imap_session.get(acc, password, "attachments").run(folder, lambda imap: _fetch_raw(imap, uid))
-    data = raw if index < 0 else _attachment_bytes(_attachment_parts(message_from_bytes(raw, policy=policy.default))[index])
+    data = raw if index < 0 else _attachment_bytes(_attachment_parts(parse_message(raw))[index])
     with open(path, "wb") as f:
         f.write(data)
+    mark_as_downloaded(path)
 
 
 class AttachmentWorker(QThread):

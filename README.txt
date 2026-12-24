@@ -1,4 +1,4 @@
-HOTS Mail v1.0
+HOTS Mail v1.1
 ==============
 
 A fast, lightweight and private email client for Windows.
@@ -15,6 +15,28 @@ no ads.
 
 Requires Windows 10 or Windows 11 (64-bit). Administrator rights are not
 needed.
+
+
+WHAT'S NEW IN 1.1
+-----------------
+- Safer mail: saved attachments are marked as downloaded from the internet,
+  misleading file names are cleaned up, and damaged messages no longer break
+  loading.
+- Weather page: a new Weather tab with the forecast for up to 4 places, 14 days
+  ahead, with hours and details for each day.
+- Privacy policy: the full policy is now at hotstools.com/mail/privacy/. It is
+  linked from the About window (new "Privacy" button) and from the Google
+  sign-in screen, which also states that HOTS Mail follows the Google API
+  Services User Data Policy, including the Limited Use requirements.
+- Spell checking: HOTS Mail now uses the Windows spell checker when Windows
+  has the language, so writing takes far less memory and the dictionary no
+  longer has to load. Other languages still use the built-in dictionaries.
+  Languages you add in Windows appear in Options by themselves.
+- About window: the footer text wraps on narrow windows instead of pushing the
+  buttons out.
+- Documentation: the Privacy section now describes the Google contacts sync
+  accurately (sender photos about every 12 hours; full details only on "Import
+  from Google") and the weather lookups.
 
 
 SIGNING IN TO GMAIL
@@ -69,20 +91,27 @@ The program connects only to these places:
 
 - Your mail provider (IMAP/SMTP) - always, that is the point.
 - Google or Microsoft, in your browser - when you add such an account.
-- Google - the profile picture once at Google sign-in, and contacts only when
-  you press "Import from Google".
+- Google - the profile picture once at Google sign-in; the e-mail addresses and
+  photos of your contacts about every 12 hours, to show sender photos; names,
+  phone numbers and organisations only when you press "Import from Google".
 - GitHub Releases and hotstools.com - the update check on startup (switch it
   off in Options -> Updates).
 - DuckDuckGo (default) or Google - sender logos. Only the sender's domain name
   is sent. On by default; switch it off or change the source in Options.
-- Open-Meteo - the weather on the Home page. On by default, for Santorini until
-  you choose your own city; switch it off in Options.
+- Open-Meteo - the weather on the Home page and the Weather page. The place you
+  type is sent to find it, then its location for the forecast. On by default,
+  for Santorini until you choose your own city; switch it off in Options,
+  which also hides the Weather page.
 - GitHub (wooorm/dictionaries) - only when you add a spell-check language.
 - The sender's server - only for remote pictures in a mail, and only when you
   allow them.
 
+The full privacy policy, including how the program uses data from your Google
+account: https://hotstools.com/mail/privacy/
+
 Remote images are blocked by default. Even when you allow images, tracking
-pixels (hidden images that report that you opened a mail) stay blocked.
+pixels (hidden images that report that you opened a mail) stay blocked,
+unless you turn that off.
 
 Your mail is stored in a local database per account in
 %APPDATA%\HOTS Mail\. In Options -> Mail account you see how much space each
@@ -143,6 +172,7 @@ MAIN FEATURES
   presentation. Tray icon, taskbar badge, start with Windows (straight into
   the tray)
 - Home page with a saying for the day, wallpapers and optional weather
+- Weather page: up to 4 places, 14-day forecast
 - Dark and Light themes, accent colors
 - Available in 5 languages: English, Polish, French, German, Spanish
 

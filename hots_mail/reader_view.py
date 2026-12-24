@@ -31,6 +31,7 @@ from .constants import DARK, load_image_senders, load_settings, save_image_sende
 from .home_page import avatar_for, Elided, row_auth
 from .link_dialog import LinkDialog
 from .linkify import linkify_html
+from .safe_files import clean_name, safe_filename
 from .i18n import T, current_lang
 from .widgets_qt import HOTSDialog, attach_fluent_tip, attach_label_context_menu, quiet_faulthandler
 
@@ -767,7 +768,7 @@ class ReaderView(QWidget):
             if item.widget() is not None:
                 item.widget().deleteLater()
         for i, (name, size) in enumerate(attachments):
-            card = _AttachmentCard(name, size)
+            card = _AttachmentCard(safe_filename(name), size)
             card.clicked.connect(lambda i=i: self.attachment_requested.emit(i))
             card.hovered.connect(lambda i=i, c=card: self.attachment_hovered.emit(i, c))
             card.left.connect(self.attachment_left)
@@ -983,7 +984,7 @@ class ReaderView(QWidget):
     def _save_pdf(self):
         if self._row is None:
             return
-        name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", self._row["subject"] or T("reader_no_subject")).strip(" .")[:80]
+        name = clean_name((self._row["subject"] or T("reader_no_subject"))[:80])
         folder = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
         with quiet_faulthandler():
             path, _filter = QFileDialog.getSaveFileName(

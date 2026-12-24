@@ -14,6 +14,7 @@ from ..contact_photo import (
 )
 from ..errors import friendly
 from ..i18n import T
+from ._about_shared import privacy_url
 from ..icons import FIF
 from ..widgets_qt import HOTSPage, HOTSDialog, HOTSButton, attach_line_edit_context_menu, attach_password_eye
 
@@ -145,6 +146,16 @@ class AccountPage(HOTSPage):
         oauth_row.addWidget(self._oauth_cancel_btn)
         oauth_row.addStretch(1)
         cl.addLayout(oauth_row)
+        privacy_note = QLabel(
+            f'{html.escape(T("acc_google_privacy_note"))} '
+            f'<a href="{html.escape(privacy_url(), quote=True)}" style="color: {DARK["accent"]};">{html.escape(T("about_privacy_btn"))}</a>')
+        privacy_note.setWordWrap(True)
+        privacy_note.setMinimumWidth(1)
+        privacy_note.setTextFormat(Qt.RichText)
+        privacy_note.setOpenExternalLinks(True)
+        privacy_note.setStyleSheet(f"color: {DARK['fg2']}; font-size: 8pt; background: transparent;")
+        cl.addSpacing(4)
+        cl.addWidget(privacy_note)
         cl.addSpacing(4)
         cl.addWidget(_label(T("acc_or_manual")))
         cl.addSpacing(2)

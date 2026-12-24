@@ -27,16 +27,6 @@ logging.basicConfig(stream=sys.stderr, level=logging.WARNING,
                     format="%(asctime)s %(name)s: %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
 
 
-def _set_app_user_model_id():
-    try:
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
-            "Darsono.HOTSMail.1"
-        )
-    except Exception:
-        pass
-
-_set_app_user_model_id()
-
 _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
 _k32.CreateMutexW.restype = ctypes.c_void_p
 _k32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]

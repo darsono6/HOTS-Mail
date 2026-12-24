@@ -2,10 +2,12 @@ import ctypes
 import os
 import platform
 import re
+import socket
 import sys
 import webbrowser
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QHBoxLayout, QLabel, QWidget, QGridLayout, QSizePolicy
 from PySide6.QtCore import Qt, QTimer
@@ -18,7 +20,7 @@ from ..widgets_qt import HOTSPage, HOTSButton, colored_svg_icon
 from ..i18n import T, current_lang
 from ..log import LOG_PATH
 
-from ._about_shared import APP_VERSION, _safe_t
+from ._about_shared import APP_VERSION, _safe_t, privacy_url
 
 
 class AboutPage(HOTSPage):
@@ -176,13 +178,19 @@ class AboutPage(HOTSPage):
 
         author = QLabel(T("about_footer"))
         author.setStyleSheet(f"color: {DARK['fg2']}; font-size: 8pt; background: transparent; border: none;")
-        footer_lay.addWidget(author)
-        footer_lay.addStretch()
+        author.setWordWrap(True)        # a long text (German, Spanish) wraps instead of pushing the buttons out
+        author.setMinimumWidth(1)
+        footer_lay.addWidget(author, 1)
+
+        privacy_btn = HOTSButton(FIF.DOCUMENT, "#60c8ff", T("about_privacy_btn"))
+        privacy_btn.fit_to_content()
+        privacy_btn.clicked.connect(lambda: webbrowser.open(privacy_url()))
+        footer_lay.addWidget(privacy_btn)
 
         license_btn = HOTSButton(FIF.DOCUMENT, "#60c8ff", T("about_license_btn"))
         license_btn.fit_to_content()
         license_btn.clicked.connect(lambda: self._open_notice(
-            "LICENSE.txt", "https://www.gnu.org/licenses/gpl-3.0.html"))
+            "LICENSE.txt", "https://hotstools.com/gpl-3.0.txt"))
         footer_lay.addWidget(license_btn)
 
         notices_btn = HOTSButton(FIF.DOCUMENT, "#60c8ff", T("about_notices_btn"))
@@ -258,13 +266,22 @@ class AboutPage(HOTSPage):
         self._diag_btn.set_label(T("about_diag_copied"))
         QTimer.singleShot(2000, lambda: self._diag_btn.set_label(T("about_diag_btn")))
 
-    def _open_notice(self, filename: str, url: str):
+    @staticmethod
+    def _online(url: str) -> bool:
         try:
-            if webbrowser.open(url):
-                return
-        except Exception:
-            pass
+            socket.create_connection((urlsplit(url).hostname, 443), timeout=1.5).close()
+            return True
+        except OSError:
+            return False
+
+    def _open_notice(self, filename: str, url: str):
         path = self._find_asset(filename)
+        if not path or self._online(url):
+            try:
+                if webbrowser.open(url):
+                    return
+            except Exception:
+                pass
         if path:
             try:
                 os.startfile(path)
